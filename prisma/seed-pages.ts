@@ -28,15 +28,11 @@ K padesátému výročí tohoto slavného vítězství vznikla pod vedením mist
     slug: "vecer",
     title: "Galavečer 30. 11. 2026",
     published: false,
-    body: `Edici představíme na galavečeru, kterým provede Jakub Kohák, společně s hráči vítězného týmu. Pozvání přijalo 8 hráčů finálového utkání, Ivo Viktor, Karol Dobiáš, Antonín Panenka, Zdeněk Nehoda, Jozef Čapkovič, Ján Pivarník, Ladislav Jurkemik a Ján Švehlík.
+    body: `Limitovanou sběratelskou edici jsme slavnostně představili 30. listopadu v Praze na galavečeru k 50. výročí bělehradského triumfu, kterým provázel Jakub Kohák. Pozvání přijalo sedm šampionů finálového utkání: Ivo Viktor, Karol Dobiaš, Antonín Panenka, Zdeněk Nehoda, Jozef Čapkovič, Ladislav Jurkemik a Ján Švehlík.
 
-Objednejte si box v předprodeji a při objednávce zaškrtněte zájem o účast. Zařadíme vás do losování o vstup na galavečer. Každý jeden zakoupený box dává šanci na vstup pro jednu osobu. Výsledky losování oznámíme do 25.11.2026.`,
-  },
-  {
-    slug: "drazba",
-    title: "Dražba na galavečeru",
-    published: false,
-    body: `Vrcholem večera bude dražba boxu číslo 1/152. Hosté se do dražby můžou zapojit osobně a jako bonus obdržet box s podpisy hráčů, retro dres finálového zápasu a společné foto s hráči.`,
+Vrcholem večera byla charitativní dražba prvního číslovaného boxu s číslem 1, který za symbolických 76 000 Kč získal podnikatel František Pivoda. Výtěžek z dražby putuje Nadaci fotbalových internacionálů na podporu bývalých reprezentantů a jejich rodin.
+
+Zbývající číslované boxy z limitované edice 152 kusů jsou nyní v prodeji. Pořiďte si svůj kousek fotbalové historie.`,
   },
   {
     slug: "obchodni-podminky",

@@ -3,6 +3,7 @@
  *
  *   foto/box/1-otevreny.jpg, 3-zavreny.jpg, 4-otevreny-uvod.jpg (pro výřez na úvodní stránce)      (bílé pozadí se nahradí tmavým – scripts/box-backdrop.ts)
  *   foto/hraci/NN-<slug>/1-lahev.jpg, 2-etiketa.jpg      (NN = číslo dresu, slug = Product.slug)
+ *   foto/galavecer/sampioni.jpg                          (šampioni s boxem na galavečeru 30. 11. 2026)
  *
  * Výstup do public/img/ (cesty používá DB – Product.imageUrl a galleryUrls):
  *   - .webp pro web (menší soubory, podporují všechny současné prohlížeče),
@@ -10,6 +11,7 @@
  *
  *   public/img/box/otevreny.(webp|jpg), otevreny-vyrez.(png|webp) (výřez s průhledným pozadím pro úvod), zavreny.*, uvod-pozadi.* (světlá verze pro pozadí úvodu)
  *   public/img/hraci/<slug>-lahev.*, <slug>-etiketa.*
+ *   public/img/galavecer/sampioni.*
  *
  * Spuštění: npm run images:prepare
  */
@@ -42,6 +44,7 @@ async function convert(src: string, outBase: string, darkBackdrop = false) {
 async function main() {
   await fs.mkdir(path.join(OUT, "box"), { recursive: true });
   await fs.mkdir(path.join(OUT, "hraci"), { recursive: true });
+  await fs.mkdir(path.join(OUT, "galavecer"), { recursive: true });
 
   // Box: otevřený, 13 lahví vedle sebe, zavřený (pořadí v galerii)
   await convert(path.join(SRC, "box", "1-otevreny.jpg"), path.join(OUT, "box", "otevreny"), true);
@@ -53,6 +56,9 @@ async function main() {
   console.log("box/otevreny-vyrez  png + webp (průhledné pozadí)");
   // Ztlumené pozadí úvodu na hlavní stránce – původní světlá fotka (tmavá by pod překryvem nebyla vidět)
   await convert(path.join(SRC, "box", "3-zavreny.jpg"), path.join(OUT, "box", "uvod-pozadi"));
+
+  // Galavečer 30. 11. 2026: šampioni s boxem (úvodní stránka, sekce #vecer)
+  await convert(path.join(SRC, "galavecer", "sampioni.jpg"), path.join(OUT, "galavecer", "sampioni"));
 
   // Hráči: nejdřív lahev, pak etiketa
   const dirs = await fs.readdir(path.join(SRC, "hraci"));

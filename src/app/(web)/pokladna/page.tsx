@@ -14,7 +14,6 @@ export default async function CheckoutPage() {
       <CheckoutForm
         pickupAddress={settings.str("pickup.address")}
         pickupNote={settings.text("pickup.note")}
-        eveningDate={settings.str("evening.date")}
         verifyTime={settings.str("payment.verify_time")}
         transferCancelNotice={transferCancelNotice(settings.num("reservation.transfer_days"))}
         gopayMinutes={settings.num("reservation.gopay_minutes")}

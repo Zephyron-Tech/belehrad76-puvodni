@@ -54,7 +54,7 @@ do 30 sekund (nastavení), produkty a texty okamžitě – bez nového nasazení
 |-----------|-------------|
 | `Product` | Box a 13 kusovek: název, hráč, číslo, popis (Markdown), `priceCzk`, `stock` (NULL = neomezeně), `imageUrl`, `galleryUrls`, `active`, `sortOrder` |
 | `Setting` | Klíč → hodnota (seznam níže) |
-| `Page`    | Texty v Markdownu: `pribeh`, `nadace`, `vecer`, `drazba` (části úvodu) a právní stránky (`/obchodni-podminky`, …) |
+| `Page`    | Texty v Markdownu: `pribeh`, `nadace`, `vecer` (části úvodu) a právní stránky (`/obchodni-podminky`, …) |
 
 V textech lze použít `{{klic}}` – dosadí se hodnota z `Setting` (např. `{{seller.name}}`, `{{contact.email}}`).
 

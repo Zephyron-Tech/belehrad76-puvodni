@@ -120,8 +120,8 @@ test("zákazník: box + kusovka, platba kartou přes (simulovanou) GoPay, zájem
   await page.getByLabel("Ulice a číslo popisné *").fill("Diskařská 1");
   await page.getByLabel("Město *").fill("Praha");
   await page.getByLabel("PSČ *").fill("160 00");
-  await page.getByLabel(/Chci se zúčastnit losování/).check();
-  await expect(page.getByLabel(/Jméno doprovodu/)).toHaveCount(0);
+  // Galavečer proběhl: losování o vstup se už nenabízí
+  await expect(page.getByLabel(/Chci se zúčastnit losování/)).toHaveCount(0);
   await acceptConsents(page);
   await expect(page.locator("aside")).toContainText("11 130 Kč");
   await page.getByRole("button", { name: "Objednat a zaplatit" }).click();
@@ -132,8 +132,6 @@ test("zákazník: box + kusovka, platba kartou přes (simulovanou) GoPay, zájem
   await page.getByRole("button", { name: "Simulovat úspěšnou platbu" }).click();
 
   await expect(page.getByRole("heading", { name: "Děkujeme, platba je přijata" })).toBeVisible();
-  await expect(page.getByText(/^Zájem o losování o vstup/)).toBeVisible();
-  await expect(page.getByText("Vstup pouze pro 1 osobu na 1 zakoupený box.")).toBeVisible();
   expect(await boxStock()).toBe((stockBefore ?? 0) - 1);
 
   const order = await prisma.order.findFirstOrThrow({ where: { email: "e2e-gopay@example.com" }, orderBy: { id: "desc" } });
@@ -154,7 +152,7 @@ test("zákazník: kusovky, osobní převzetí a platba převodem s QR kódem", a
   await page.getByLabel(/Osobní převzetí na FAČR/).check();
   await expect(page.getByLabel("Ulice a číslo popisné *")).toBeHidden();
   await page.getByLabel(/Bankovním převodem \/ QR kódem/).check();
-  // Jen kusovky: bez losování o vstup na večer
+  // Bez losování o vstup na večer (galavečer proběhl)
   await expect(page.getByLabel(/Chci se zúčastnit losování/)).toHaveCount(0);
   await acceptConsents(page);
   await expect(page.locator("aside")).toContainText("1 520 Kč");
@@ -229,11 +227,11 @@ test("administrace: bez přihlášení nic, přihlášení s 2FA, platba převod
   expect(order.paymentConfirmationSentAt).not.toBeNull();
   expect(order.shippedMailSentAt).not.toBeNull();
 
-  // Export zájemců o večer (přihlášený)
+  // Export zájemců o večer (přihlášený) – nové objednávky už zájem o losování nemají
   const csv = await page.request.get("/admin/export/vecer");
   expect(csv.status()).toBe(200);
   const text = await csv.text();
-  expect(text).toContain("e2e-gopay@example.com");
+  expect(text).not.toContain("e2e-gopay@example.com");
   expect(text).not.toContain("Doprovod");
   expect(text).not.toContain("e2e-prevod@example.com");
 

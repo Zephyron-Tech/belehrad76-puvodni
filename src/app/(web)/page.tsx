@@ -3,7 +3,6 @@ import { getActiveProducts, getPage } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
 import { formatCzk } from "@/lib/format";
 import { maybeExpireStaleOrders } from "@/lib/orders/expire";
-import { Seal } from "@/components/Seal";
 import { Markdown } from "@/components/Markdown";
 import { PlayerCard } from "@/components/PlayerCard";
 import { StockBadge } from "@/components/StockBadge";
@@ -11,13 +10,12 @@ import { SocialLinks } from "@/components/SocialLinks";
 
 export default async function HomePage() {
   maybeExpireStaleOrders();
-  const [settings, products, story, foundation, evening, auction] = await Promise.all([
+  const [settings, products, story, foundation, evening] = await Promise.all([
     getSettings(),
     getActiveProducts(),
     getPage("pribeh"),
     getPage("nadace"),
     getPage("vecer"),
-    getPage("drazba"),
   ]);
   const box = products.find((p) => p.type === "BOX");
   const bottles = products.filter((p) => p.type === "BOTTLE");
@@ -207,23 +205,30 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Večer a dražba */}
-      <section id="vecer" className="mx-auto grid max-w-6xl scroll-mt-20 gap-10 px-4 py-20 md:grid-cols-[2fr_1fr]">
-        {evening && (
+      {/* Galavečer 30. 11. 2026 (proběhl): text a fotka šampionů s boxem */}
+      {evening && (
+        <section id="vecer" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-10 px-4 py-20 md:grid-cols-[1fr_1fr]">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">{settings.str("evening.date")}</p>
             <h2 className="mt-2 font-serif text-3xl font-bold text-cream sm:text-4xl">{evening.title}</h2>
             <Markdown source={evening.body} settings={settings} className="mt-6 text-lg" />
           </div>
-        )}
-        {auction && (
-          <aside className="self-start border border-seal/70 bg-panel p-6">
-            <Seal size={72} />
-            <h3 className="mt-4 font-serif text-xl font-bold text-cream">{auction.title}</h3>
-            <Markdown source={auction.body} settings={settings} className="mt-3" />
-          </aside>
-        )}
-      </section>
+          <figure className="border border-gold/40 bg-panel p-2">
+            <picture>
+              <source srcSet="/img/galavecer/sampioni.webp" type="image/webp" />
+              <img
+                src="/img/galavecer/sampioni.jpg"
+                alt="Šampioni z Bělehradu 1976 s boxem limitované edice Mistři Evropy na galavečeru 30. listopadu 2026"
+                width={800}
+                height={533}
+                loading="lazy"
+                decoding="async"
+                className="h-auto w-full"
+              />
+            </picture>
+          </figure>
+        </section>
+      )}
 
       {/* Kontakt */}
       <section className="border-t border-line bg-panel">

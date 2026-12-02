@@ -1,7 +1,7 @@
 import type { Order, OrderItem } from "@prisma/client";
 import type { Settings } from "../settings";
 import { formatCzk, formatDateTime, formatZip } from "../format";
-import { DELIVERY_LABEL, EVENING_ENTRY_NOTE, PAYMENT_LABEL, transferCancelNotice } from "../labels";
+import { DELIVERY_LABEL, PAYMENT_LABEL, transferCancelNotice } from "../labels";
 import { formatIban, type TransferInstructions } from "../bank";
 
 export type OrderWithItems = Order & { items: OrderItem[] };
@@ -297,12 +297,11 @@ ${itemsTable(order)}
 ${payment}
 ${deliveryBlock(order, settings)}
 ${notesBlock(order, settings)}
-${order.eveningInterest ? para(`Po zaplacení vás zařadíme do losování o vstup na galavečer ${esc(settings.str("evening.date"))}. ${esc(EVENING_ENTRY_NOTE)}`, { muted: true }) : ""}
 `,
     isTransfer ? `Čeká na úhradu ${formatCzk(order.totalCzk)}.` : `Objednávku ${order.number} jsme obdrželi.`,
   );
 
-  const text = `POTVRZENÍ DORUČENÍ OBJEDNÁVKY${isTransfer ? " – ČEKÁ NA ÚHRADU" : ""}\nObjednávka č. ${order.number}\n\nDěkujeme za vaši objednávku z limitované edice Mistři Evropy – Bělehrad 1976.\nToto je automatické potvrzení doručení objednávky. Přijetí objednávky vám potvrdíme samostatným e-mailem po přijetí platby.\n${isTransfer ? `\nDŮLEŽITÉ: ${ALREADY_PAID_TRANSFER}\n` : ""}\n${itemsText(order)}\n\n${paymentText}${startNoteText(settings)}${order.eveningInterest ? `\nPo zaplacení vás zařadíme do losování o vstup na galavečer. ${EVENING_ENTRY_NOTE}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
+  const text = `POTVRZENÍ DORUČENÍ OBJEDNÁVKY${isTransfer ? " – ČEKÁ NA ÚHRADU" : ""}\nObjednávka č. ${order.number}\n\nDěkujeme za vaši objednávku z limitované edice Mistři Evropy – Bělehrad 1976.\nToto je automatické potvrzení doručení objednávky. Přijetí objednávky vám potvrdíme samostatným e-mailem po přijetí platby.\n${isTransfer ? `\nDŮLEŽITÉ: ${ALREADY_PAID_TRANSFER}\n` : ""}\n${itemsText(order)}\n\n${paymentText}${startNoteText(settings)}\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }
 
@@ -336,20 +335,12 @@ ${sectionTitle("Předmět platby")}
 ${itemsTable(order)}
 ${deliveryBlock(order, settings)}
 ${notesBlock(order, settings)}
-${
-  order.eveningInterest
-    ? para(
-        `Jste zařazeni do losování o vstup na galavečer ${esc(settings.str("evening.date"))}. ${esc(EVENING_ENTRY_NOTE)} O výsledku vás budeme informovat.`,
-        { muted: true },
-      )
-    : ""
-}
 ${para("O odeslání objednávky vás budeme informovat.", { muted: true })}
 ${button(opts.orderUrl, "Stav objednávky")}`,
     `Přijato ${formatCzk(order.totalCzk)} za objednávku ${order.number}.`,
   );
 
-  const text = `POTVRZENÍ O PŘIJETÍ PLATBY\n\nČíslo objednávky: ${order.number}\nVariabilní symbol: ${order.number}\nDatum přijetí platby: ${paidAt}\nZpůsob platby: ${PAYMENT_LABEL[order.paymentMethod]}\nPřijatá částka: ${formatCzk(order.totalCzk)}\n\nPotvrzujeme přijetí vaší objednávky. V příloze naleznete potvrzení o zaplacení a obchodní podmínky platné pro tuto objednávku (PDF). Potvrzení o zaplacení není daňový doklad.\n\n${itemsText(order)}\n${startNoteText(settings)}\n${order.eveningInterest ? `Jste zařazeni do losování o vstup na galavečer. ${EVENING_ENTRY_NOTE}\n\n` : ""}Stav objednávky: ${opts.orderUrl}\n`;
+  const text = `POTVRZENÍ O PŘIJETÍ PLATBY\n\nČíslo objednávky: ${order.number}\nVariabilní symbol: ${order.number}\nDatum přijetí platby: ${paidAt}\nZpůsob platby: ${PAYMENT_LABEL[order.paymentMethod]}\nPřijatá částka: ${formatCzk(order.totalCzk)}\n\nPotvrzujeme přijetí vaší objednávky. V příloze naleznete potvrzení o zaplacení a obchodní podmínky platné pro tuto objednávku (PDF). Potvrzení o zaplacení není daňový doklad.\n\n${itemsText(order)}\n${startNoteText(settings)}\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }
 
