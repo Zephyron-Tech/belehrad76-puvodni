@@ -13,6 +13,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
               MISTŘI EVROPY · admin
             </Link>
             <nav className="flex gap-4 text-sm">
+              <Link href="/admin/expedice" className="text-cream hover:text-gold-light">
+                Expedice
+              </Link>
               <Link href="/admin" className="text-cream hover:text-gold-light">
                 Objednávky
               </Link>

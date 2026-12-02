@@ -2,6 +2,7 @@
  * Založí nebo přenastaví jediný společný účet administrace.
  *
  *   npm run admin:setup -- --email objednavky@belehrad76.cz
+ *   npm run admin:setup -- --email sklad@belehrad76.cz --role warehouse   (účet skladníka, zatím bez omezení práv)
  *
  * Heslo se zadá interaktivně (nebo proměnnou ADMIN_PASSWORD). Vygeneruje se nové tajemství pro 2FA
  * a vypíše QR kód pro aplikaci Google Authenticator / Microsoft Authenticator.
@@ -41,14 +42,22 @@ async function main() {
   const secret = generateTotpSecret();
   const passwordHash = await hashPassword(password);
 
-  // Jediný účet: ostatní smazat
+  // Hlavní účet je jediný (ostatní hlavní účty se smažou). Účet skladníka (--role warehouse) je navíc a nic neruší.
+  const role = (arg("role") ?? "admin").toLowerCase() === "warehouse" ? "WAREHOUSE" : "ADMIN";
+  const existing = await prisma.adminUser.findUnique({ where: { email } });
+  if (existing && existing.role !== role) {
+    console.error(`Účet ${email} už existuje s jinou rolí.`);
+    process.exit(1);
+  }
   await prisma.$transaction([
-    prisma.adminSession.deleteMany(),
-    prisma.adminUser.deleteMany({ where: { email: { not: email } } }),
+    role === "ADMIN"
+      ? prisma.adminSession.deleteMany()
+      : prisma.adminSession.deleteMany({ where: { user: { email } } }),
+    ...(role === "ADMIN" ? [prisma.adminUser.deleteMany({ where: { email: { not: email }, role: "ADMIN" } })] : []),
     prisma.adminUser.upsert({
       where: { email },
       update: { passwordHash, totpSecret: secret, failedAttempts: 0, lockedUntil: null },
-      create: { email, passwordHash, totpSecret: secret },
+      create: { email, passwordHash, totpSecret: secret, role },
     }),
   ]);
 

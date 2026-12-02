@@ -13,6 +13,7 @@ import { anonymizeOrder } from "@/lib/gdpr";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { AppError, userMessage } from "@/lib/errors";
 import { createPacketsForOrder } from "@/lib/packeta";
+import { confirmChecked, createShipment, effectivePackStatus, handOver, markLabelPrinted, resolveUncertain } from "@/lib/orders/fulfillment";
 import { resolveVerification } from "@/lib/orders/transfer-verify";
 
 export type ActionState = { error?: string; ok?: string } | undefined;
@@ -191,4 +192,65 @@ export async function verifyAction(_: ActionState, form: FormData): Promise<Acti
   }
   revalidatePath(`/admin/objednavky/${orderId}`);
   return { ok: action === "remind" ? "Upomínka odeslána zákazníkovi." : "Označeno: nezaplaceno – řešíte sami." };
+}
+
+const PACK_STEP = z.enum(["check", "create", "label", "handover", "resolve_exists", "resolve_missing"]);
+
+/**
+ * Expedice: jeden krok balení. `expectedPack` je stav, který skladník na obrazovce viděl – pokud se mezitím změnil
+ * (jiné okno, jiný skladník), akce se neprovede a stránka se obnoví.
+ */
+export async function packStepAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = await getClientIp();
+  const orderId = Number(form.get("orderId"));
+  const step = PACK_STEP.safeParse(form.get("step"));
+  const actor = String(form.get("actor") ?? "").trim() || null;
+  if (!Number.isInteger(orderId) || !step.success) return { error: "Neplatný požadavek." };
+
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { packStatus: true, packetaRequestedAt: true } });
+  if (!order) return { error: "Objednávka neexistuje." };
+  const expected = String(form.get("expectedPack") ?? "");
+  if (expected && effectivePackStatus(order) !== expected) {
+    revalidatePath("/admin/expedice");
+    return { error: "Objednávku mezitím někdo změnil. Stránka se obnovila – zkontrolujte, v jakém je stavu." };
+  }
+
+  const ctx = { source: "admin" as const, actor, ip };
+  try {
+    switch (step.data) {
+      case "check":
+        await confirmChecked(orderId, ctx);
+        break;
+      case "create": {
+        const codes = await createShipment(orderId, ctx, {
+          carrier: String(form.get("carrier") ?? ""),
+          trackingNumber: String(form.get("trackingNumber") ?? ""),
+        });
+        revalidatePath("/admin/expedice");
+        return { ok: `Zásilka založena: ${codes.join(", ")}` };
+      }
+      case "label":
+        await markLabelPrinted(orderId, ctx);
+        break;
+      case "handover":
+        await handOver(orderId, ctx);
+        break;
+      case "resolve_exists":
+        await resolveUncertain(orderId, ctx, { exists: true, barcodes: String(form.get("barcodes") ?? "") });
+        break;
+      case "resolve_missing":
+        await resolveUncertain(orderId, ctx, { exists: false });
+        break;
+    }
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error("[admin] pack step failed", err);
+    // stav mohl být po chybě jiný (např. NEJASNÉ) – ať ho stránka ukáže
+    revalidatePath("/admin/expedice");
+    revalidatePath(`/admin/objednavky/${orderId}`);
+    return { error: userMessage(err, "Krok se nepodařilo provést.") };
+  }
+  revalidatePath("/admin/expedice");
+  revalidatePath(`/admin/objednavky/${orderId}`);
+  return { ok: "Hotovo." };
 }

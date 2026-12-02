@@ -25,6 +25,24 @@ enum OrderStatus {
   CANCELLED // zrušená
 }
 
+/// Kroky balení a odeslání (stránka Expedice). Jde jen dopředu; ZAKLÁDÁ SE a NEJASNÉ drží zámek proti dvojímu založení.
+enum PackStatus {
+  NEW // čeká na kontrolu obsahu
+  CHECKED // obsah zkontrolován, zásilka ještě není založená
+  CREATING // právě se zakládá zásilka (zámek, sám nevyprší)
+  UNCERTAIN // odpověď Zásilkovny nedorazila – nutné ověřit ručně, zda zásilka vznikla
+  CREATED // zásilka založena (nebo zadáno číslo zásilky kurýra)
+  LABEL_PRINTED // štítek vytištěn a nalepen
+  HANDED_OVER // předáno dopravci, objednávka odeslána
+}
+
+enum AdminRole {
+  /// Plný přístup
+  ADMIN
+  /// Skladník – zatím se nevynucuje (viz isWarehouse v lib/auth)
+  WAREHOUSE
+}
+
 enum PaymentMethod {
   GOPAY
   BANK_TRANSFER
@@ -132,6 +150,11 @@ model Order {
   /// Probíhá zakládání zásilek (pojistka proti dvojímu založení při dvojkliku)
   packetaRequestedAt  DateTime?
 
+  // Expedice (balení a odeslání)
+  packStatus    PackStatus @default(NEW)
+  packCheckedAt DateTime?
+  packLabelAt   DateTime?
+
   // Platba převodem s ověřováním e-mailem (SPECIFIKACE 5b)
   /// Jednorázový token odkazů v posledním ověřovacím e-mailu (Zaplaceno / Nezaplaceno) – bez přihlášení;
   /// nový e-mail vydá nový token, první rozhodnutí ho spotřebuje (null)
@@ -192,6 +215,7 @@ model Order {
 
   @@index([status, createdAt])
   @@index([reservedUntil])
+  @@index([status, packStatus])
 }
 
 model OrderItem {
@@ -252,6 +276,7 @@ model AdminUser {
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
   lastLoginAt    DateTime?
+  role           AdminRole @default(ADMIN)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
