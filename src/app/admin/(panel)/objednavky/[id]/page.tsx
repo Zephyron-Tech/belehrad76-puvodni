@@ -23,6 +23,10 @@ const ACTION_LABEL: Record<string, string> = {
   payment_claimed: "Zákazník: „Zaplatil jsem“ – ověřovateli odešel ověřovací e-mail",
   verify_manual: "Platba převodem: nezaplaceno – vyřeší admin",
   payment_reminder: "Upomínka platby odeslána zákazníkovi",
+  handover_pin_issued: "Vystaven nový PIN pro převzetí (odeslán e-mailem)",
+  handover_locked: "⚠ Výdej zamčen po špatných PINech",
+  handover_unlocked: "Výdej odemčen administrací",
+  handover_refused: "Výdej odmítnut (nevydáno)",
   gopay_switched_to_transfer: "Nezaplaceno v bráně – převedeno na platbu převodem / QR",
 };
 const SOURCE_LABEL: Record<string, string> = {
@@ -31,6 +35,7 @@ const SOURCE_LABEL: Record<string, string> = {
   admin: "administrace",
   customer: "zákazník",
   verifier: "ověřovací e-mail",
+  handover: "výdejní stránka",
 };
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -234,6 +239,20 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               reminders={order.reminderCount > 0 ? `${order.reminderCount}× (poslední ${formatDateTime(order.reminderSentAt)})` : null}
               verifyEmail={[settings.str("payment.verify_email"), settings.str("payment.verify_cc") && `kopie: ${settings.str("payment.verify_cc")}`].filter(Boolean).join(" · ")}
             />
+          )}
+          {(order.deliveryMethod === "PICKUP" || order.deliveryMethod === "SHIPPING") && (order.status === "SHIPPED" || order.status === "COMPLETED") && (
+            <section className="border border-line bg-panel p-5 text-sm">
+              <h2 className="font-serif text-lg font-bold text-gold">Výdej proti PINu</h2>
+              <p className="mt-2">
+                PIN: {order.handoverPin ? <strong className="font-mono">{order.handoverPin}</strong> : <span className="text-warn">zatím nevystaven</span>}
+              </p>
+              {order.handedOverAt && <p className="mt-1 text-ok">Vydáno {formatDateTime(order.handedOverAt)}</p>}
+              {order.handoverLockedAt && <p className="mt-1 text-danger">Zamčeno po špatných PINech ({formatDateTime(order.handoverLockedAt)})</p>}
+              {order.handoverRefusedAt && <p className="mt-1 text-warn">Nevydáno (není 18+) {formatDateTime(order.handoverRefusedAt)}</p>}
+              <Link href="/admin/vydej" className="mt-2 inline-block text-gold-light underline underline-offset-2">
+                Správa výdeje (odemknout, nový PIN)
+              </Link>
+            </section>
           )}
           {order.deliveryMethod === "PACKETA" && !order.anonymizedAt && order.status !== "CANCELLED" && (
             <PacketaForm

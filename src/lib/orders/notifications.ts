@@ -2,7 +2,7 @@ import { prisma } from "../db";
 import { env } from "../env";
 import { getSettings, type Settings } from "../settings";
 import { sendMail } from "../mail/transport";
-import { cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
+import { handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
 import { legalPagePdf, paymentConfirmationPdf } from "../pdf";
 import { qrPng, transferInstructions } from "../bank";
 import { sendMetaPurchase } from "../meta-capi";
@@ -111,6 +111,15 @@ export async function sendShippedNotification(orderId: number) {
     const mail = shippedMail(order, settings, { orderUrl: orderLink(order.publicToken) });
     await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
   });
+}
+
+/** E-mail s PINem pro převzetí (nový PIN, doplnění u starší objednávky). Neposílá se „jen jednou“ – je to záměrné opakování. */
+export async function sendHandoverPinNotification(orderId: number) {
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
+  if (order.anonymizedAt || !order.handoverPin) return;
+  const settings = await getSettings();
+  const mail = handoverPinMail(order, settings, { orderUrl: orderLink(order.publicToken) });
+  await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
 }
 
 /** Zrušení objednávky (z administrace, pokud admin nechá zaškrtnuté „poslat e-mail“). */

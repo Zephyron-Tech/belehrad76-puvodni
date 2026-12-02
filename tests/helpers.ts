@@ -6,6 +6,7 @@ import type { CheckoutInput } from "@/lib/orders/create";
 
 /** Vyčistí DB a naplní minimální katalog: box (sklad dle parametru) + 2 kusovky. */
 export async function resetDb(boxStock = 144) {
+  await prisma.handoverAttempt.deleteMany();
   await prisma.auditLog.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.orderItem.deleteMany();

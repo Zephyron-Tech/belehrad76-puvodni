@@ -155,6 +155,16 @@ model Order {
   packCheckedAt DateTime?
   packLabelAt   DateTime?
 
+  // Výdej proti PINu (osobní převzetí na FAČR, vlastní kurýr): PIN jde zákazníkovi e-mailem, výdejní stránka ho ověřuje.
+  // Starší objednávky PIN nemají (null) – vydávají se jen v administraci.
+  handoverPin            String?
+  handoverFailedAttempts Int       @default(0)
+  /// Po 5 špatných PINech zamčeno; odemkne jen administrace
+  handoverLockedAt       DateTime?
+  handedOverAt           DateTime?
+  /// Obsluha zvolila „Nevydat“ (např. zákazník nemá 18 let)
+  handoverRefusedAt      DateTime?
+
   // Platba převodem s ověřováním e-mailem (SPECIFIKACE 5b)
   /// Jednorázový token odkazů v posledním ověřovacím e-mailu (Zaplaceno / Nezaplaceno) – bez přihlášení;
   /// nový e-mail vydá nový token, první rozhodnutí ho spotřebuje (null)
@@ -216,6 +226,21 @@ model Order {
   @@index([status, createdAt])
   @@index([reservedUntil])
   @@index([status, packStatus])
+}
+
+/// Pokusy o výdej na výdejní stránce (bez zadaných PINů)
+model HandoverAttempt {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  orderId   Int?
+  /// Zadané číslo objednávky (zkrácené), i když neexistuje
+  numberTried String
+  ip        String?
+  /// ok, wrong_pin, locked, unknown_order, issued, refused
+  result    String
+
+  @@index([createdAt])
+  @@index([orderId])
 }
 
 model OrderItem {

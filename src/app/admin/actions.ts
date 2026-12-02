@@ -13,6 +13,7 @@ import { anonymizeOrder } from "@/lib/gdpr";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { AppError, userMessage } from "@/lib/errors";
 import { createPacketsForOrder } from "@/lib/packeta";
+import { backfillPins, issueNewPin, rotateHandoverToken, unlockHandover } from "@/lib/orders/handover";
 import { confirmChecked, createShipment, effectivePackStatus, handOver, markLabelPrinted, resolveUncertain } from "@/lib/orders/fulfillment";
 import { resolveVerification } from "@/lib/orders/transfer-verify";
 
@@ -253,4 +254,45 @@ export async function packStepAction(_: ActionState, form: FormData): Promise<Ac
   revalidatePath("/admin/expedice");
   revalidatePath(`/admin/objednavky/${orderId}`);
   return { ok: "Hotovo." };
+}
+
+/** Výdej proti PINu: odemknout objednávku, nový PIN + e-mail, rozeslat PIN starším objednávkám, vyměnit odkaz. */
+export async function handoverAdminAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = await getClientIp();
+  const actor = String(form.get("actor") ?? "").trim() || null;
+  const ctx = { source: "admin" as const, actor, ip };
+  const what = String(form.get("what") ?? "");
+  const orderId = Number(form.get("orderId"));
+  try {
+    switch (what) {
+      case "unlock":
+        if (!Number.isInteger(orderId)) return { error: "Neplatný požadavek." };
+        await unlockHandover(orderId, ctx);
+        revalidatePath("/admin/vydej");
+        return { ok: "Objednávka je odemčená, počet pokusů vynulován." };
+      case "newpin": {
+        if (!Number.isInteger(orderId)) return { error: "Neplatný požadavek." };
+        const r = await issueNewPin(orderId, ctx);
+        revalidatePath("/admin/vydej");
+        return { ok: r.mailed ? "Nový PIN vystaven a odeslán zákazníkovi e-mailem." : "Nový PIN je vystavený, ale e-mail se nepodařilo odeslat – PIN sdělte zákazníkovi jinak." };
+      }
+      case "backfill": {
+        const r = await backfillPins(ctx);
+        revalidatePath("/admin/vydej");
+        return {
+          ok: `PIN doplněn u ${r.total} objednávek, e-mailem odešel ${r.mailed}×.${r.failed.length ? ` Nepodařilo se u: ${r.failed.join(", ")}.` : ""}`,
+        };
+      }
+      case "rotate":
+        await rotateHandoverToken(ctx);
+        revalidatePath("/admin/vydej");
+        return { ok: "Nový odkaz je vytvořený, starý přestal platit." };
+      default:
+        return { error: "Neplatný požadavek." };
+    }
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error("[admin] handover action failed", err);
+    return { error: userMessage(err, "Akci se nepodařilo provést.") };
+  }
 }

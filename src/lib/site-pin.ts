@@ -10,7 +10,7 @@ export const SITE_PIN_COOKIE = "site_pin";
 export const SITE_PIN_MAX_AGE_S = 30 * 24 * 60 * 60;
 
 /** Cesty, které jsou dostupné i bez PINu (administrace, služby, ověřovací odkazy z e-mailů, stránka s PINem). */
-const EXEMPT = ["/pin", "/admin", "/api/", "/overeni-platby", "/robots.txt", "/sitemap.xml", "/icon.svg", "/apple-icon.png"];
+const EXEMPT = ["/pin", "/admin", "/api/", "/overeni-platby", "/vydej", "/robots.txt", "/sitemap.xml", "/icon.svg", "/apple-icon.png"];
 
 /**
  * Platný PIN webu. Proměnná prostředí SITE_PIN má přednost před nastavením v databázi:

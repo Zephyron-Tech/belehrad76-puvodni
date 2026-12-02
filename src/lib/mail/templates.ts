@@ -387,6 +387,19 @@ ${button(opts.adminUrl, "Otevřít v administraci")}`,
   return { subject: title, html, text };
 }
 
+/** Blok s PINem pro převzetí (FAČR / vlastní kurýr); prázdný, když objednávka PIN nemá. */
+function pinBlock(order: OrderWithItems, who: "pickup" | "courier"): string {
+  if (!order.handoverPin) return "";
+  const pin = order.handoverPin;
+  const how =
+    who === "pickup"
+      ? "Při převzetí na místě sdělte obsluze číslo objednávky a tento PIN a prokažte se dokladem totožnosti (18+)."
+      : "Při předání sdělte kurýrovi tento PIN a prokažte se dokladem totožnosti (18+). Kurýr si PIN ověří a zásilku vydá.";
+  return `${sectionTitle("PIN pro převzetí")}
+<tr><td style="padding:4px 40px 0;text-align:center;"><p style="margin:0;font-size:34px;letter-spacing:10px;font-weight:bold;color:#f1c44d;">${esc(pin)}</p></td></tr>
+${para(`${how} PIN nikomu dalšímu nesdělujte.`, { muted: true })}`;
+}
+
 /** Odesláno dopravcem / připraveno k osobnímu převzetí */
 export function shippedMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
   if (order.deliveryMethod === "PICKUP") {
@@ -397,10 +410,11 @@ export function shippedMail(order: OrderWithItems, settings: Settings, opts: { o
       `${statusBlock("neutral", "Připraveno k převzetí", `Objednávka č. ${order.number}`)}
 ${para("Vaše objednávka je připravena k osobnímu převzetí.", { center: true })}
 ${deliveryBlock(order, settings)}
+${pinBlock(order, "pickup")}
 ${para("Při převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).", { muted: true })}`,
       `Objednávka ${order.number} čeká na převzetí.`,
     );
-    const text = `PŘIPRAVENO K PŘEVZETÍ\nObjednávka č. ${order.number}\n\nAdresa: ${settings.str("pickup.address")}\n${settings.str("pickup.note")}\n\nPři převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).\n`;
+    const text = `PŘIPRAVENO K PŘEVZETÍ\nObjednávka č. ${order.number}\n\nAdresa: ${settings.str("pickup.address")}\n${settings.str("pickup.note")}\n\n${order.handoverPin ? `\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(Sdělte ho obsluze při převzetí, nikomu jinému.)\n` : ""}\nPři převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).\n`;
     return { subject: title, html, text };
   }
 
@@ -421,10 +435,28 @@ ${para(
     : "Zásilka obsahuje alkohol – dopravce může při převzetí ověřit váš věk (18+).",
   { muted: true },
 )}
+${order.deliveryMethod === "SHIPPING" ? pinBlock(order, "courier") : ""}
 ${button(opts.orderUrl, "Stav objednávky")}`,
     `Objednávka ${order.number} je na cestě.`,
   );
-  const text = `ZÁSILKA JE NA CESTĚ\nObjednávka č. ${order.number}\n\nDopravce: ${order.carrier}\n${order.trackingNumber ? `Číslo zásilky: ${order.trackingNumber}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
+  const text = `ZÁSILKA JE NA CESTĚ\nObjednávka č. ${order.number}\n\nDopravce: ${order.carrier}\n${order.trackingNumber ? `Číslo zásilky: ${order.trackingNumber}\n` : ""}${order.deliveryMethod === "SHIPPING" && order.handoverPin ? `\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(Sdělte ho kurýrovi při předání, nikomu jinému.)\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
+  return { subject: title, html, text };
+}
+
+/** Samostatný e-mail s PINem (doplnění PINu u starší objednávky, nový PIN po ztrátě). */
+export function handoverPinMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
+  const pickup = order.deliveryMethod === "PICKUP";
+  const title = `PIN pro převzetí objednávky ${order.number}`;
+  const html = layout(
+    settings,
+    title,
+    `${statusBlock("neutral", "PIN pro převzetí", `Objednávka č. ${order.number}`)}
+${deliveryBlock(order, settings)}
+${pinBlock(order, pickup ? "pickup" : "courier")}
+${button(opts.orderUrl, "Stav objednávky")}`,
+    `PIN pro převzetí objednávky ${order.number}.`,
+  );
+  const text = `PIN PRO PŘEVZETÍ\nObjednávka č. ${order.number}\n\nPIN: ${order.handoverPin}\n\n${pickup ? "Sdělte PIN obsluze při převzetí" : "Sdělte PIN kurýrovi při předání"} a prokažte se dokladem totožnosti (18+). PIN nikomu dalšímu nesdělujte.\n\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }
 

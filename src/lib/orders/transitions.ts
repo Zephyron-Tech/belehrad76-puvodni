@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { audit, type ActionContext } from "../audit";
 import { OutOfStockError, TransitionError } from "../errors";
 import { releaseStock, reserveStock } from "./stock";
+import { generatePin, isPinDelivery } from "./handover-pin";
 import { sendCancelledNotification, sendPaidNotifications, sendShippedNotification } from "./notifications";
 
 export { TransitionError };
@@ -134,7 +135,16 @@ export async function markShipped(
 
     await tx.order.update({
       where: { id: order.id },
-      data: { status: "SHIPPED", shippedAt: new Date(), carrier, trackingNumber, packStatus: "HANDED_OVER", stateChangedAt: new Date() },
+      data: {
+        status: "SHIPPED",
+        shippedAt: new Date(),
+        carrier,
+        trackingNumber,
+        packStatus: "HANDED_OVER",
+        stateChangedAt: new Date(),
+        // PIN pro převzetí (FAČR / vlastní kurýr) – odejde zákazníkovi v e-mailu; starší objednávka ho doplní administrace
+        ...(isPinDelivery(order.deliveryMethod) && !order.handoverPin ? { handoverPin: generatePin() } : {}),
+      },
     });
     await audit({ action: "status_change", orderId: order.id, fromStatus: order.status, toStatus: "SHIPPED" }, ctx, tx);
     return true;

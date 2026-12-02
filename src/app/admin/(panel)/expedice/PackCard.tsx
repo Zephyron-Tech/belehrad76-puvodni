@@ -77,7 +77,7 @@ export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiRead
   const [state, setState] = useState<ActionState>(undefined);
   const [pending, start] = useTransition();
   const [checked, setChecked] = useState<boolean[]>(() => o.items.map(() => false));
-  const [carrier, setCarrier] = useState("");
+  const [carrier, setCarrier] = useState("Kurýr");
   const [tracking, setTracking] = useState("");
   const [barcodes, setBarcodes] = useState("");
   const [labelOpened, setLabelOpened] = useState(false);
@@ -172,16 +172,16 @@ export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiRead
 
         {o.status === "CHECKED" && o.delivery === "SHIPPING" && (
           <>
-            <p className="text-sm text-muted">Kurýra objednejte mimo web a sem zapište číslo zásilky.</p>
+            <p className="text-sm text-muted">Vlastní kurýr: dopravce je „Kurýr“, číslo zásilky je nepovinné. Zákazníkovi odejde PIN pro převzetí.</p>
             <label className="mt-2 block text-xs text-muted">
               Dopravce
               <input value={carrier} onChange={(e) => setCarrier(e.target.value)} className={inputCls} />
             </label>
             <label className="mt-2 block text-xs text-muted">
-              Číslo zásilky
+              Číslo zásilky (nepovinné)
               <input value={tracking} onChange={(e) => setTracking(e.target.value)} className={inputCls} />
             </label>
-            <button className={`${bigBtn} mt-3`} disabled={pending || !carrier.trim() || !tracking.trim()} onClick={() => run("create", { carrier, trackingNumber: tracking })}>
+            <button className={`${bigBtn} mt-3`} disabled={pending || !carrier.trim()} onClick={() => run("create", { carrier, trackingNumber: tracking })}>
               2. Uložit zásilku
             </button>
           </>

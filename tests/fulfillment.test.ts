@@ -137,7 +137,6 @@ describe("Expedice – průchod objednávky", () => {
     const order = await createOrder(checkout(), null);
     await markPaid(order.id, admin);
     await confirmChecked(order.id, admin);
-    await expect(createShipment(order.id, admin, { carrier: "PPL" })).rejects.toThrow(/Vyplňte/);
     await createShipment(order.id, admin, { carrier: "PPL", trackingNumber: "123456" });
     await expect(markLabelPrinted(order.id, admin)).rejects.toThrow(TransitionError);
     await handOver(order.id, admin);

@@ -64,15 +64,15 @@ export async function createShipment(
   if (order.deliveryMethod === "PACKETA") return createPacketsForOrder(orderId, ctx);
 
   if (order.deliveryMethod !== "SHIPPING") throw new TransitionError("Osobní převzetí se neexpeduje.");
-  const carrier = courier?.carrier?.trim().slice(0, 60);
-  const trackingNumber = courier?.trackingNumber?.trim().slice(0, 120);
-  if (!carrier || !trackingNumber) throw new TransitionError("Vyplňte dopravce a číslo zásilky.");
+  // Vlastní kurýr (brigádník) nemá číslo zásilky – dopravce se předvyplní, číslo je nepovinné
+  const carrier = courier?.carrier?.trim().slice(0, 60) || "Kurýr";
+  const trackingNumber = courier?.trackingNumber?.trim().slice(0, 120) || null;
   const res = await prisma.order.updateMany({
     where: { id: orderId, status: "PAID", packStatus: "CHECKED" },
     data: { packStatus: "CREATED", carrier, trackingNumber },
   });
-  if (res.count === 1) await audit({ action: "courier_recorded", orderId, detail: `${carrier}: ${trackingNumber}` }, ctx);
-  return [trackingNumber];
+  if (res.count === 1) await audit({ action: "courier_recorded", orderId, detail: trackingNumber ? `${carrier}: ${trackingNumber}` : carrier }, ctx);
+  return [trackingNumber ?? carrier];
 }
 
 /** Krok 3: štítek je vytištěný a nalepený. U kurýra (bez našeho štítku) se krok přeskakuje. */
