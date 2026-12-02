@@ -54,7 +54,7 @@ do 30 sekund (nastavení), produkty a texty okamžitě – bez nového nasazení
 |-----------|-------------|
 | `Product` | Box a 13 kusovek: název, hráč, číslo, popis (Markdown), `priceCzk`, `stock` (NULL = neomezeně), `imageUrl`, `galleryUrls`, `active`, `sortOrder` |
 | `Setting` | Klíč → hodnota (seznam níže) |
-| `Page`    | Texty v Markdownu: `pribeh`, `nadace`, `vecer`, `drazba` (části úvodu) a právní stránky (`/obchodni-podminky`, …) |
+| `Page`    | Texty v Markdownu: `pribeh`, `nadace`, `vecer` (části úvodu) a právní stránky (`/obchodni-podminky`, …) |
 
 V textech lze použít `{{klic}}` – dosadí se hodnota z `Setting` (např. `{{seller.name}}`, `{{contact.email}}`).
 
@@ -69,7 +69,7 @@ Nejdůležitější klíče v `Setting` (úplný seznam s popisy: [`src/config/d
 | `bottle.lead_time` | | Text o dodací lhůtě kusovek (8 dní) |
 | `box.delivery` | | Text o doručení boxu (kurýr, 8 dní) |
 | `reservation.gopay_minutes` | 60 | Po kolika minutách se nezaplacená GoPay objednávka převede na převod / QR (nic se automaticky neruší) |
-| `order.max_boxes` / `order.max_bottles` | 10 / 50 | Limit na objednávku |
+| `order.max_boxes` / `order.max_bottles` | 10 / 100 | Limit na objednávku |
 | `payment.gopay` | `false` | Platba přes platební bránu GoPay v pokladně – zatím vypnutá (`false` = jen převod / QR) |
 | `payment.bank_transfer` | `true` | Platba převodem / QR kódem v pokladně (`false` = jen GoPay) |
 | `payment.verify_email` | jan.kukula@petiteeiffel.cz, fakturace@petiteeiffel.cz | Ověřovatelé plateb převodem (ověřovací e-mail s odkazy) |

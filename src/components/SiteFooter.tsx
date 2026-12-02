@@ -62,9 +62,22 @@ export function SiteFooter({ settings, cookieSettings = false }: { settings: Set
         </nav>
       </div>
       <div className="border-t border-line">
-        <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-muted">
-          <strong className="text-cream">18+</strong> Prodej alkoholu osobám mladším 18 let je zakázán. Pijte zodpovědně.
-        </p>
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <strong className="text-cream">18+</strong> Prodej alkoholu osobám mladším 18 let je zakázán. Pijte zodpovědně.
+          </p>
+          <a
+            href="https://zephyron.tech"
+            target="_blank"
+            rel="noopener"
+            className="group inline-flex items-center gap-2 self-start text-muted hover:text-cream sm:self-auto"
+          >
+            <span>Vytvořil</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/img/zephyron/mark.webp" alt="" width={84} height={64} className="h-4 w-auto" loading="lazy" />
+            <span className="font-semibold text-cream/80 group-hover:text-cream">Zephyron Tech</span>
+          </a>
+        </div>
       </div>
     </footer>
   );

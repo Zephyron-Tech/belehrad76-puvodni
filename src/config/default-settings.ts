@@ -84,7 +84,7 @@ export const DEFAULT_SETTINGS: { key: string; value: string; description: string
     description: "Text o doručení boxu (kurýr, dodací lhůta)",
   },
   { key: "order.max_boxes", value: "10", description: "Max. počet boxů v jedné objednávce" },
-  { key: "order.max_bottles", value: "50", description: "Max. počet kusovek v jedné objednávce" },
+  { key: "order.max_bottles", value: "100", description: "Max. počet kusovek v jedné objednávce" },
   {
     key: "reservation.gopay_minutes",
     value: "60",

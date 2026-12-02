@@ -6,7 +6,6 @@ import { useCart } from "@/components/cart/CartProvider";
 import { useSyncedPricedCart } from "@/components/cart/usePricedCart";
 import { formatCzk } from "@/lib/format";
 import { currentConsent, readCookie } from "@/lib/consent";
-import { EVENING_ENTRY_NOTE } from "@/lib/labels";
 import { Turnstile } from "./Turnstile";
 import { PacketaPicker, type PacketaPoint } from "./PacketaPicker";
 import { LoadingOverlay, PageLoading } from "@/components/Loading";
@@ -14,7 +13,6 @@ import { LoadingOverlay, PageLoading } from "@/components/Loading";
 type Props = {
   pickupAddress: string;
   pickupNote: string;
-  eveningDate: string;
   /** Jak dlouho obvykle trvá ověření platby převodem (payment.verify_time) */
   verifyTime: string;
   /** „Pokud platbu neobdržíme do 7 dní, objednávku zrušíme.“ – jen informace */
@@ -46,7 +44,6 @@ export function CheckoutForm(props: Props) {
   // Vypnutá brána / převod: zbývající způsob platby se zvolí sám
   const payment: Payment = !props.gopayEnabled ? "BANK_TRANSFER" : props.bankTransferEnabled ? paymentChoice : "GOPAY";
   const [company, setCompany] = useState(false);
-  const [evening, setEvening] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** Objednávka je vytvořená, prohlížeč přechází na platební bránu / stránku objednávky */
@@ -128,7 +125,6 @@ export function CheckoutForm(props: Props) {
       billing: company ? { companyName: s("companyName"), ico: s("ico"), dic: s("dic") } : undefined,
       note: s("note") || undefined,
       paymentMethod: payment,
-      eveningInterest: hasBox && evening,
       consents: {
         terms: f.get("terms") === "on",
         age: f.get("age") === "on",
@@ -352,22 +348,6 @@ export function CheckoutForm(props: Props) {
             </div>
           )}
         </fieldset>
-
-        {/* Losování o vstup jen při nákupu boxu (1 vstup na 1 box) */}
-        {hasBox && (
-          <fieldset className="border border-gold/40 bg-panel p-5">
-            <legend className="px-2 font-serif text-xl font-bold text-gold">Galavečer {props.eveningDate}</legend>
-            <label className="flex items-start gap-3">
-              <input type="checkbox" checked={evening} onChange={(e) => setEvening(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
-              <span>
-                Chci se zúčastnit losování o vstup na galavečer {props.eveningDate}
-                <span className="block text-sm text-muted">
-                  Do losování zařadíme zaplacené objednávky boxů z předprodeje. {EVENING_ENTRY_NOTE}
-                </span>
-              </span>
-            </label>
-          </fieldset>
-        )}
 
         <label className="block text-sm">
           Poznámka k objednávce
