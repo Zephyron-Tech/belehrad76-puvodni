@@ -2,7 +2,7 @@ import type { OrderStatus, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "./db";
 
 /** verifier = odkaz z ověřovacího e-mailu platby převodem (bez přihlášení) */
-export type ActionSource = "system" | "gopay" | "admin" | "customer" | "verifier";
+export type ActionSource = "system" | "gopay" | "admin" | "customer" | "verifier" | "handover";
 
 export type ActionContext = {
   source: ActionSource;

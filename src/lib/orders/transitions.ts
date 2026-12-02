@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { audit, type ActionContext } from "../audit";
 import { OutOfStockError, TransitionError } from "../errors";
 import { releaseStock, reserveStock } from "./stock";
+import { generatePin, isPinDelivery } from "./handover-pin";
 import { sendCancelledNotification, sendPaidNotifications, sendShippedNotification } from "./notifications";
 
 export { TransitionError };
@@ -125,13 +126,25 @@ export async function markShipped(
   const changed = await prisma.$transaction(async (tx) => {
     const order = await lockOrder(tx, orderId);
     if (order.status === "SHIPPED") return false;
+    if (order.packStatus === "CREATING" || order.packStatus === "UNCERTAIN") {
+      throw new TransitionError("Zásilka se zakládá nebo u ní nevíme, zda vznikla. Nejdřív to vyřešte na stránce Expedice.");
+    }
     if (order.status !== "PAID") throw new TransitionError("Odeslat lze jen zaplacenou objednávku.");
     if (order.deliveryMethod === "SHIPPING" && !carrier) throw new TransitionError("Vyplňte dopravce.");
     if (order.deliveryMethod === "PACKETA") carrier ??= "Zásilkovna";
 
     await tx.order.update({
       where: { id: order.id },
-      data: { status: "SHIPPED", shippedAt: new Date(), carrier, trackingNumber, stateChangedAt: new Date() },
+      data: {
+        status: "SHIPPED",
+        shippedAt: new Date(),
+        carrier,
+        trackingNumber,
+        packStatus: "HANDED_OVER",
+        stateChangedAt: new Date(),
+        // PIN pro převzetí (FAČR / vlastní kurýr) – odejde zákazníkovi v e-mailu; starší objednávka ho doplní administrace
+        ...(isPinDelivery(order.deliveryMethod) && !order.handoverPin ? { handoverPin: generatePin() } : {}),
+      },
     });
     await audit({ action: "status_change", orderId: order.id, fromStatus: order.status, toStatus: "SHIPPED" }, ctx, tx);
     return true;
@@ -172,6 +185,9 @@ export async function cancelOrder(
     if (order.status === "CANCELLED") return null;
     if (order.status !== "PENDING" && order.status !== "PAID") {
       throw new TransitionError("Zrušit lze jen nezaplacenou nebo zaplacenou (neodeslanou) objednávku.");
+    }
+    if (order.packStatus === "CREATING" || order.packStatus === "UNCERTAIN" || order.packetaPacketIds.length > 0) {
+      throw new TransitionError("U objednávky je založená (nebo se zakládá) zásilka v Zásilkovně. Nejdřív ji zrušte v klientské sekci Zásilkovny a vyřešte to s vývojářem.");
     }
     if (order.stockReserved) await releaseStock(tx, stockItems(order));
     await tx.order.update({

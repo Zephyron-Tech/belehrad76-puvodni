@@ -5,7 +5,7 @@
  * Zásilky se zakládají ručně tlačítkem v administraci u zaplacené objednávky s doručením na výdejní místo.
  * Objednávka těžší než jedna zásilka (víc než 13 lahví) se rozdělí na víc zásilek – stejně jako ve výpočtu dopravy.
  */
-import type { Order, OrderItem } from "@prisma/client";
+import type { Order, OrderItem, PackStatus } from "@prisma/client";
 import { prisma } from "./db";
 import { env } from "./env";
 import { audit, type ActionContext } from "./audit";
@@ -20,6 +20,12 @@ export class PacketaError extends AppError {
     this.name = "PacketaError";
   }
 }
+
+/**
+ * Výsledek volání je neznámý: požadavek mohl dojít a Zásilkovna zásilku mohla založit, ale odpověď jsme nedostali
+ * (timeout, výpadek, nečitelná odpověď). Takový pokus se NESMÍ automaticky opakovat – hrozí duplicitní zásilka.
+ */
+export class PacketaUncertainError extends PacketaError {}
 
 const esc = (v: string | number) =>
   String(v).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
@@ -58,10 +64,15 @@ async function call(method: string, params: Record<string, unknown>): Promise<st
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new PacketaError("Zásilkovna neodpovídá. Zkuste to prosím za chvíli znovu.");
+    throw new PacketaUncertainError("Zásilkovna neodpověděla včas. Zásilka mohla vzniknout – zkontrolujte ji v klientské sekci Zásilkovny.");
   }
   const xml = await res.text();
-  if (tag(xml, "status") !== "ok") {
+  const status = tag(xml, "status");
+  if (status !== "ok" && status !== "fault") {
+    // ani „ok“, ani srozumitelné odmítnutí (např. chyba brány, HTML stránka): nevíme, zda zásilka vznikla
+    throw new PacketaUncertainError(`Zásilkovna vrátila nečitelnou odpověď (HTTP ${res.status}). Zásilka mohla vzniknout – zkontrolujte ji v klientské sekci Zásilkovny.`);
+  }
+  if (status !== "ok") {
     const detail = [...xml.matchAll(/<fault>\s*<name>([\s\S]*?)<\/name>\s*<fault>([\s\S]*?)<\/fault>\s*<\/fault>/g)]
       .map((m) => `${unesc(m[1])}: ${unesc(m[2])}`)
       .join("; ");
@@ -223,24 +234,38 @@ export async function createPacketsForOrder(orderId: number, ctx: ActionContext,
 
   const settings = await getSettings();
   const draft = packetDraft(order, settings);
-  if (draft.parcels.length === 0) return order.packetaBarcodes;
+  if (draft.parcels.length === 0) {
+    // Vše už je založené (např. po ručním doplnění) – jen srovnat stav
+    await prisma.order.updateMany({ where: { id: orderId, packStatus: { in: ["NEW", "CHECKED"] } }, data: { packStatus: "CREATED" } });
+    return order.packetaBarcodes;
+  }
   if (overrides && overrides.parcels.length !== draft.parcels.length) {
     throw new PacketaError("Počet zásilek se mezitím změnil – obnovte stránku.");
   }
 
-  // Pojistka proti dvojímu založení (dvojklik, dvě okna administrace)
+  // Pojistka proti dvojímu založení (dvojklik, dvě okna administrace, dva lidé): atomický přechod do stavu CREATING.
+  // Zámek sám nevyprší – uvolní ho jen výsledek volání, nebo ruční ověření (viz orders/fulfillment.ts).
+  const prior = order.packStatus;
   const claimed = await prisma.order.updateMany({
-    where: {
-      id: orderId,
-      OR: [{ packetaRequestedAt: null }, { packetaRequestedAt: { lt: new Date(Date.now() - 2 * 60_000) } }],
-    },
-    data: { packetaRequestedAt: new Date() },
+    where: { id: orderId, packStatus: { in: ["NEW", "CHECKED"] } },
+    data: { packStatus: "CREATING", packetaRequestedAt: new Date() },
   });
-  if (claimed.count !== 1) throw new PacketaError("Zásilky se právě zakládají – obnovte stránku za chvíli.");
+  if (claimed.count !== 1) {
+    const now = await prisma.order.findUnique({ where: { id: orderId }, select: { packStatus: true } });
+    throw new PacketaError(
+      now?.packStatus === "UNCERTAIN"
+        ? "U této zásilky nevíme, zda vznikla. Nejdřív to ověřte na stránce Expedice."
+        : now?.packStatus === "CREATING"
+          ? "Zásilky se právě zakládají – obnovte stránku za chvíli."
+          : "Zásilka už byla založena – obnovte stránku.",
+    );
+  }
 
   const recipient = overrides?.recipient ?? draft.recipient;
   const ids = [...order.packetaPacketIds];
   const barcodes = [...order.packetaBarcodes];
+  // Při jednoznačné chybě se vrátíme do původního stavu (lze zkusit znovu), při nejasné výsledek čeká na ruční ověření.
+  let outcome: PackStatus = prior;
   try {
     for (const [i, parcel] of draft.parcels.entries()) {
       const edit = overrides?.parcels[i];
@@ -266,8 +291,15 @@ export async function createPacketsForOrder(orderId: number, ctx: ActionContext,
       const age = (overrides?.adultContent ?? draft.adultContent) ? "ověření věku" : "BEZ ověření věku";
       await audit({ action: "packeta_created", orderId, detail: `${created.barcode} (${parcel.bottles} ks, ${weight} kg, ${age})` }, ctx);
     }
+    outcome = "CREATED";
+  } catch (err) {
+    if (err instanceof PacketaUncertainError) {
+      outcome = "UNCERTAIN";
+      await audit({ action: "packeta_uncertain", orderId, detail: err.message }, ctx).catch(() => {});
+    }
+    throw err;
   } finally {
-    await prisma.order.update({ where: { id: orderId }, data: { packetaRequestedAt: null } });
+    await prisma.order.update({ where: { id: orderId }, data: { packStatus: outcome, packetaRequestedAt: null } });
   }
   return barcodes;
 }

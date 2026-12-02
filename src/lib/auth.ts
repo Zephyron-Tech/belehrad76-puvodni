@@ -124,7 +124,15 @@ export async function getAdminSession() {
   if (session.lastSeenAt.getTime() < now - 60_000) {
     await prisma.adminSession.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } });
   }
-  return { sessionId: session.id, email: session.user.email };
+  return { sessionId: session.id, email: session.user.email, role: session.user.role };
+}
+
+/**
+ * Skladník (role WAREHOUSE). Účet lze už teď založit (`npm run admin:setup -- --role warehouse`), ale omezení přístupu
+ * se zatím nevynucuje – všichni vidí celou administraci. Až se rozhodne, stačí použít tuto funkci v layoutu a stránkách.
+ */
+export function isWarehouse(session: { role: string }) {
+  return session.role === "WAREHOUSE";
 }
 
 /** Pro stránky a akce administrace: bez přihlášení přesměruje na login. */

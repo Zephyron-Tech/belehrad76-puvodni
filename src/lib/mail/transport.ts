@@ -16,7 +16,7 @@ export type OutgoingMail = {
 };
 
 /** Poslední odeslané e-maily (pro testy a ladění). */
-export const sentMailLog: { to: string; cc?: string; subject: string; attachments: string[] }[] = [];
+export const sentMailLog: { to: string; cc?: string; subject: string; attachments: string[]; text?: string }[] = [];
 
 let transporter: nodemailer.Transporter | null = null;
 
@@ -57,6 +57,8 @@ export async function sendMail(mail: OutgoingMail) {
     cc: mail.cc || undefined,
     subject: mail.subject,
     attachments: (mail.attachments ?? []).map((a) => String(a.filename ?? "")),
+    // Text e-mailu se uchovává jen v testech (kvůli kontrole obsahu), v ostrém provozu ne
+    ...(process.env.NODE_ENV === "test" ? { text: mail.text } : {}),
   });
   if (sentMailLog.length > 200) sentMailLog.shift();
 
