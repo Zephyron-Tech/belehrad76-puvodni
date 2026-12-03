@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { formatDateTime, formatDuration, formatZip } from "@/lib/format";
 import { autoAssignFacr, listCouriers, packetaDropoff, parcelsAtDistillery, STALE_AFTER_MS } from "@/lib/orders/courier";
 import { maybeExpireStaleOrders } from "@/lib/orders/expire";
+import { MineFilter } from "./MineFilter";
 import { ParcelCard, type Parcel } from "./ParcelCard";
 
 export const dynamic = "force-dynamic";
@@ -59,9 +60,11 @@ export default async function KuryrPage() {
     <div>
       <h1 className="font-serif text-xl font-bold text-gold">Zásilky v palírně</h1>
       <p className="mt-0.5 text-xs text-muted">Zásilky připravené na palírně: FAČR, rozvoz kurýrem a balíky na Zásilkovnu. Vezměte si ty, které vezete („Rozvážím já“).</p>
+      <MineFilter>
       {section("Nepřiřazené", free, "Nikdo si je zatím nevzal.")}
       {isCourier ? section("Moje zásilky", mine) : null}
       {isCourier ? section("U ostatních kurýrů", others) : section("S kurýrem", [...mine, ...others])}
+      </MineFilter>
     </div>
   );
 }

@@ -82,7 +82,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
   }
   const items = p.items.map((it) => `${it.quantity}× ${it.name}`).join(", ");
   return (
-    <article className="border border-line border-l-4 bg-panel p-2.5 text-sm" style={{ borderLeftColor: style.hex }}>
+    <article data-mine={p.courierId === meId ? "true" : "false"} className="border border-line border-l-4 bg-panel p-2.5 text-sm" style={{ borderLeftColor: style.hex }}>
       <div className="flex items-baseline justify-between gap-2">
         <p className="font-bold">
           <span style={{ color }}>
@@ -169,7 +169,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
         )}
 
         {!p.pickedUp ? null : p.packeta ? (
-          <button className={ghost} disabled={pending} onClick={() => run(() => handToCarrierAction(p.id), undefined, true)}>
+          <button className={`${primary} w-full`} disabled={pending} onClick={() => run(() => handToCarrierAction(p.id), undefined, true)}>
             {pending ? "Pracuji…" : "Odvezeno na Zásilkovnu"}
           </button>
         ) : !open ? (
