@@ -68,7 +68,12 @@ export default async function ExpedicePage({ searchParams }: { searchParams: Pro
         <ActorInput />
       </div>
 
-      {!env.packetaApiPassword && (
+      {env.packetaApiMock && (
+        <p className="mt-4 border border-warn/60 p-3 text-sm text-warn">
+          Zásilkovna je jen figurína (PACKETA_MODE=mock): zásilky dostanou falešné číslo a štítek je zkušební. Nic se neodesílá.
+        </p>
+      )}
+      {!env.packetaReady && (
         <p className="mt-4 border border-warn/60 p-3 text-sm text-warn">
           API Zásilkovny není nastavené (PACKETA_API_PASSWORD) – zásilky půjde založit jen ručně v klientské sekci.
         </p>
@@ -93,7 +98,7 @@ export default async function ExpedicePage({ searchParams }: { searchParams: Pro
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
         {cards.length === 0 && <p className="border border-line p-8 text-center text-muted lg:col-span-2">Nic k odeslání. 🎉</p>}
         {cards.map((o) => (
-          <PackCard key={`${o.id}-${o.status}`} order={o} apiReady={!!env.packetaApiPassword} />
+          <PackCard key={`${o.id}-${o.status}`} order={o} apiReady={env.packetaReady} />
         ))}
       </div>
 

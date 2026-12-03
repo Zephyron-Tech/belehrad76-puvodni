@@ -94,6 +94,17 @@ export const env = {
   get packetaApiPassword() {
     return read("PACKETA_API_PASSWORD");
   },
+  /**
+   * PACKETA_MODE=mock: lokální „figurína“ Zásilkovny pro zkoušení (zásilka dostane falešné číslo, štítek je
+   * zkušební PDF). Funguje jen mimo produkci (`next dev`, testy) a nikdy nevolá skutečné API.
+   */
+  get packetaApiMock() {
+    return !this.isProduction && read("PACKETA_MODE").toLowerCase() === "mock";
+  },
+  /** Zakládání zásilek a štítky jsou k dispozici: buď je API heslo, nebo běží figurína. */
+  get packetaReady() {
+    return this.packetaApiMock || !!this.packetaApiPassword;
+  },
   get packetaApiUrl() {
     return read("PACKETA_API_URL", "https://www.zasilkovna.cz/api/rest");
   },

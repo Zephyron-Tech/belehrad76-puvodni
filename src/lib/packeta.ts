@@ -109,6 +109,11 @@ export type PacketAttributes = {
 };
 
 export async function createPacket(a: PacketAttributes): Promise<{ id: string; barcode: string }> {
+  if (env.packetaApiMock) {
+    // Figurína (PACKETA_MODE=mock, jen mimo produkci): nic se neodesílá, číslo je falešné
+    const id = String(9_000_000_000 + Math.floor(Math.random() * 999_999_999));
+    return { id, barcode: `Z${id}` };
+  }
   const xml = await call("createPacket", {
     packetAttributes: {
       number: a.number,
@@ -136,10 +141,27 @@ export async function createPacket(a: PacketAttributes): Promise<{ id: string; b
 
 /** PDF se štítky zásilek. */
 export async function labelsPdf(packetIds: string[], format: string): Promise<Buffer> {
+  if (env.packetaApiMock) return mockLabelPdf(packetIds);
   const xml = await call("packetsLabelsPdf", { packetIds, format, offset: 0 });
   const b64 = tag(xml, "result");
   if (!b64) throw new PacketaError("Zásilkovna nevrátila štítek.");
   return Buffer.from(b64, "base64");
+}
+
+/** Zkušební štítek figuríny: jasně označený, aby se nedal splést se skutečným. */
+async function mockLabelPdf(packetIds: string[]): Promise<Buffer> {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  for (const id of packetIds) {
+    const page = doc.addPage([298, 420]); // A6
+    page.drawRectangle({ x: 10, y: 10, width: 278, height: 400, borderColor: rgb(0.7, 0.1, 0.1), borderWidth: 3 });
+    page.drawText("ZKUSEBNI STITEK", { x: 40, y: 360, size: 24, font, color: rgb(0.7, 0.1, 0.1) });
+    page.drawText("NENI SKUTECNA ZASILKA", { x: 40, y: 330, size: 16, font, color: rgb(0.7, 0.1, 0.1) });
+    page.drawText(`Z${id}`, { x: 40, y: 240, size: 28, font });
+    page.drawText("Zasilkovna - figurina (PACKETA_MODE=mock)", { x: 30, y: 40, size: 10, font });
+  }
+  return Buffer.from(await doc.save());
 }
 
 /**

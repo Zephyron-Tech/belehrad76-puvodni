@@ -258,7 +258,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <PacketaForm
               orderId={order.id}
               canCreate={order.status === "PAID"}
-              apiReady={!!env.packetaApiPassword}
+              apiReady={env.packetaReady}
               barcodes={order.packetaBarcodes}
               draft={packetDraft(order, settings)}
             />
