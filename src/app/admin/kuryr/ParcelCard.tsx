@@ -63,6 +63,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
   };
 
   const mine = p.courierId === meId;
+  const showCourier = !p.courierName || !(isCourier && mine);
   const color = p.kind === "PICKUP" ? "#93b4ff" : p.kind === "PACKETA" ? "#fca5a5" : "#86efac";
   if (done && msg) {
     return (
@@ -108,14 +109,14 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
         </p>
       )}
       <p className={`mt-1 text-xs ${isCourier && mine && !p.pickedUp ? "hidden" : ""}`}>
-        {p.courierName && !(isCourier && mine) ? (
+        {p.courierName && showCourier ? (
           <>
             Kurýr: <strong>{p.courierName}</strong>
           </>
         ) : !p.courierName ? (
           <span className="text-warn">Bez kurýra</span>
         ) : null}
-        {p.pickedUp && <span className="text-ok"> · vyzvednuto {p.pickedUpAt}</span>}
+        {p.pickedUp && <span className="text-ok">{showCourier ? " · " : ""}vyzvednuto {p.pickedUpAt}</span>}
       </p>
       {p.stale && <p role="alert" className="mt-1 text-xs font-semibold text-warn">Přes 2 dny v palírně bez kurýra!</p>}
       {p.refused && <p className="mt-1 text-xs text-danger">Vydání odmítnuto (např. není 18+) – řeší administrátor.</p>}
