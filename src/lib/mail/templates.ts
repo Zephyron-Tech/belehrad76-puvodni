@@ -634,3 +634,35 @@ ${para(`Děkujeme za váš zájem o limitovanou edici Mistři Evropy – Bělehr
   const text = `OBJEDNÁVKA ZRUŠENA\nObjednávka č. ${order.number}\n\nVaše objednávka byla zrušena.\n\n${opts.wasPaid ? refund : unpaid}\n\n${itemsText(order)}\n\nDěkujeme za váš zájem o limitovanou edici Mistři Evropy – Bělehrad 1976.${contact ? ` Kontakt: ${contact}` : ""}\n`;
   return { subject: title, html, text };
 }
+
+/** Objednávku upravil provozovatel (jiné zboží, doprava nebo adresa). `balance`: > 0 doplatek, < 0 přeplatek, 0 / null nic. */
+export function orderEditedMail(
+  order: OrderWithItems,
+  settings: Settings,
+  opts: { orderUrl: string; balance: number | null; payUrl?: string | null },
+) {
+  const title = `Objednávka ${order.number} byla upravena`;
+  const contact = settings.str("contact.email");
+  const balance = opts.balance ?? 0;
+  const balanceText =
+    balance > 0
+      ? `Cena objednávky se zvýšila, zbývá doplatit ${formatCzk(balance)}.${opts.payUrl ? " Doplatit můžete kartou na odkazu níže." : " Platební údaje vám pošleme zvlášť."}`
+      : balance < 0
+        ? `Cena objednávky se snížila. Rozdíl ${formatCzk(-balance)} vám vrátíme stejným způsobem, jakým jste platili.`
+        : "";
+  const html = layout(
+    settings,
+    title,
+    `${statusBlock("neutral", "Objednávka upravena", `Objednávka č. ${order.number}`)}
+${para("Vaši objednávku jsme upravili. Aktuální obsah a cena:", { center: true })}
+${itemsTable(order)}
+${deliveryBlock(order, settings)}
+${balanceText ? notice(esc(balanceText)) : ""}
+${opts.payUrl && balance > 0 ? button(opts.payUrl, "Doplatit objednávku") : ""}
+${button(opts.orderUrl, "Stav objednávky")}
+${para(`Máte-li k úpravě dotaz, napište nám${contact ? ` na <a href="mailto:${esc(contact)}" style="color:${C.gold};text-decoration:none;">${esc(contact)}</a>` : ""}.`, { muted: true })}`,
+    `Objednávka ${order.number} byla upravena.`,
+  );
+  const text = `OBJEDNÁVKA UPRAVENA\nObjednávka č. ${order.number}\n\n${itemsText(order)}\n${balanceText ? `\n${balanceText}\n` : ""}${opts.payUrl && balance > 0 ? `\nDoplatit: ${opts.payUrl}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
+  return { subject: title, html, text };
+}

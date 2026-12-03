@@ -141,6 +141,24 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatedP
   return { id: String(json.id), gwUrl: json.gw_url, state: json.state };
 }
 
+/**
+ * Vrácení části (nebo celé) platby zákazníkovi. Peníze se vrací na kartu / účet, ze kterého šly.
+ * V režimu mock se nic neposílá (stav si eviduje e-shop sám).
+ */
+export async function refundPayment(id: string, amountCzk: number): Promise<void> {
+  if (!Number.isInteger(amountCzk) || amountCzk <= 0) throw new GopayError("Neplatná částka vratky.", 400);
+  if (env.gopayMode === "mock") return;
+  if (!/^\d+$/.test(id)) throw new GopayError("Neplatné ID platby.", 400);
+  const json = await api<{ result?: string; errors?: unknown }>(`/payments/payment/${id}/refund`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ amount: String(toHalere(amountCzk)) }).toString(),
+  });
+  if (json.result && json.result !== "FINISHED" && json.result !== "ACCEPTED") {
+    throw new GopayError(`GoPay vratka: ${json.result}`);
+  }
+}
+
 /** Aktuální stav platby přímo z GoPay (nikdy nevěříme jen návratu zákazníka). */
 export async function getPaymentState(id: string): Promise<GopayState> {
   if (env.gopayMode === "mock") {

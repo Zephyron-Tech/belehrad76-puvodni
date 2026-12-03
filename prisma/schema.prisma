@@ -216,6 +216,10 @@ model Order {
   reservedUntil DateTime?
 
   paidAt                    DateTime?
+  /// Kolik zákazník skutečně zaplatil (Kč). Po úpravě objednávky z něj plyne doplatek / vratka (totalCzk − paidCzk).
+  paidCzk                   Int?
+  /// Kdy admin naposledy upravil obsah objednávky
+  editedAt                  DateTime?
   paymentConfirmationSentAt DateTime?
   ownerNotifiedAt           DateTime?
   /// Událost Purchase odeslaná do Meta Conversions API
@@ -272,16 +276,22 @@ model OrderItem {
 
 /// Platby v GoPay (jedna objednávka může mít víc pokusů o platbu)
 model Payment {
-  id        Int      @id @default(autoincrement())
-  orderId   Int
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id          Int       @id @default(autoincrement())
+  orderId     Int
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   /// ID platby v GoPay
-  gopayId   String   @unique
-  state     String
-  amountCzk Int
-  gwUrl     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  gopayId     String    @unique
+  state       String
+  amountCzk   Int
+  /// ORDER = platba objednávky, SUPPLEMENT = doplatek po úpravě objednávky
+  kind        String    @default("ORDER")
+  /// Kolik z platby už bylo vráceno (Kč)
+  refundedCzk Int       @default(0)
+  /// Doplatek: kdy byl započítán do zaplacené částky objednávky (jednou)
+  appliedAt   DateTime?
+  gwUrl       String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 /// Záznam změn bez osobních údajů (kdy, odkud, co).

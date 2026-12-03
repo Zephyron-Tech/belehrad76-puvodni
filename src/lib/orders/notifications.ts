@@ -2,7 +2,7 @@ import { prisma } from "../db";
 import { env } from "../env";
 import { getSettings, type Settings } from "../settings";
 import { sendMail } from "../mail/transport";
-import { courierAssignedMail, handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
+import { orderEditedMail, courierAssignedMail, handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
 import { legalPagePdf, paymentConfirmationPdf } from "../pdf";
 import { qrPng, transferInstructions } from "../bank";
 import { sendMetaPurchase } from "../meta-capi";
@@ -142,5 +142,14 @@ export async function sendCancelledNotification(orderId: number, opts: { wasPaid
   if (order.anonymizedAt) return;
   const settings = await getSettings();
   const mail = cancelledMail(order, settings, { wasPaid: opts.wasPaid });
+  await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+}
+
+/** Upravená objednávka: zákazník dostane nový obsah a cenu (jen na výslovný pokyn administrátora). */
+export async function sendOrderEditedNotification(orderId: number, opts: { balance: number | null; payUrl?: string | null }) {
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
+  if (order.anonymizedAt) return;
+  const settings = await getSettings();
+  const mail = orderEditedMail(order, settings, { orderUrl: orderLink(order.publicToken), balance: opts.balance, payUrl: opts.payUrl });
   await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
 }

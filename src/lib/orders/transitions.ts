@@ -41,7 +41,11 @@ export type MarkPaidResult = { changed: boolean; oversold: boolean };
  *   U platby z GoPay (peníze už jsou přijaty) se objednávka označí jako zaplacená i tak
  *   a provozovatel dostane upozornění na přeprodej.
  */
-export async function markPaid(orderId: number, ctx: ActionContext): Promise<MarkPaidResult> {
+export async function markPaid(
+  orderId: number,
+  ctx: ActionContext,
+  opts: { paidCzk?: number } = {},
+): Promise<MarkPaidResult> {
   const run = (allowOversell: boolean) =>
     prisma.$transaction(async (tx) => {
       const order = await lockOrder(tx, orderId);
@@ -67,6 +71,8 @@ export async function markPaid(orderId: number, ctx: ActionContext): Promise<Mar
         data: {
           status: "PAID",
           paidAt: new Date(),
+          // zaplacená částka: u GoPay skutečná výše platby, jinak celá cena (rozdíl po úpravě objednávky řeší doplatek / vratka)
+          paidCzk: opts.paidCzk ?? order.totalCzk,
           stockReserved,
           reservedUntil: null,
           cancelledAt: null,
