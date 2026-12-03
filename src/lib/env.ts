@@ -63,6 +63,16 @@ export const env = {
   get sendingEmails() {
     return !/^(false|0|no|off)$/i.test(read("SENDING_EMAILS", process.env.NODE_ENV === "development" ? "false" : "true"));
   },
+  /**
+   * MAIL_ALLOW_ONLY="a@x.cz,b@y.cz": bezpečnostní pojistka pro testování – e-mail odejde jen na tyto adresy,
+   * ostatní příjemci (i v kopii) se vynechají a zalogují. Nenastaveno = bez omezení.
+   */
+  get mailAllowOnly(): string[] {
+    return read("MAIL_ALLOW_ONLY")
+      .split(",")
+      .map((a) => a.trim().toLowerCase())
+      .filter(Boolean);
+  },
   /** PIN webu nastavený prostředím (přebije site.pin z databáze); „off“ = bez PINu. Viz effectivePin. */
   get sitePin() {
     return read("SITE_PIN");

@@ -198,6 +198,24 @@ describe("česká typografie", () => {
 });
 
 
+describe("MAIL_ALLOW_ONLY", () => {
+  it("odejde jen na povolené adresy, ostatní příjemce i kopii vynechá", async () => {
+    const { sendMail, sentMailLog } = await import("@/lib/mail/transport");
+    process.env.MAIL_ALLOW_ONLY = "Moje@Example.com";
+    try {
+      sentMailLog.length = 0;
+      await sendMail({ to: "cizi@example.com", subject: "Cizí", html: "<p>x</p>", text: "x" });
+      expect(sentMailLog).toHaveLength(0);
+      await sendMail({ to: "cizi@example.com, moje@example.com", cc: "dalsi@example.com", subject: "Moje", html: "<p>x</p>", text: "x" });
+      expect(sentMailLog).toHaveLength(1);
+      expect(sentMailLog[0].to).toBe("moje@example.com");
+      expect(sentMailLog[0].cc).toBeUndefined();
+    } finally {
+      delete process.env.MAIL_ALLOW_ONLY;
+    }
+  });
+});
+
 describe("SENDING_EMAILS", () => {
   it("false = žádný e-mail neodejde, bez nastavení se posílá", async () => {
     const { sendMail, sentMailLog } = await import("@/lib/mail/transport");

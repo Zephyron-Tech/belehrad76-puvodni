@@ -35,7 +35,27 @@ function getTransporter() {
   return transporter;
 }
 
-export async function sendMail(mail: OutgoingMail) {
+/** Pojistka MAIL_ALLOW_ONLY: nechá jen povolené adresy (v poli „to“ i „cc“). Bez nastavení nic nemění. */
+function applyAllowList(mail: OutgoingMail): OutgoingMail | null {
+  const allow = env.mailAllowOnly;
+  if (allow.length === 0) return mail;
+  const keep = (list: string | undefined) =>
+    (list ?? "")
+      .split(",")
+      .map((a) => a.trim())
+      .filter((a) => a && allow.includes((a.match(/<([^>]+)>/)?.[1] ?? a).toLowerCase()));
+  const to = keep(mail.to);
+  const cc = keep(mail.cc);
+  if (to.length === 0 && cc.length === 0) {
+    console.log(`[mail] (MAIL_ALLOW_ONLY, příjemce není povolen, neodesláno) ${mail.subject} → ${mail.to}`);
+    return null;
+  }
+  return { ...mail, to: to.length ? to.join(", ") : cc.join(", "), cc: to.length ? cc.join(", ") : "" };
+}
+
+export async function sendMail(original: OutgoingMail) {
+  const mail = applyAllowList(original);
+  if (!mail) return;
   // Vypnuté odesílání (SENDING_EMAILS=false): e-mail se jen zaloguje, nikam neodejde
   if (!env.sendingEmails) {
     console.log(`[mail] (SENDING_EMAILS=false, neodesláno) ${mail.subject} → ${mail.to}${mail.cc ? ` (kopie ${mail.cc})` : ""}`);
