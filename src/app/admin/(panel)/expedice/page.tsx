@@ -7,13 +7,16 @@ import { packetDraft } from "@/lib/packeta";
 import { getSettings } from "@/lib/settings";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
+import { DELIVERY_STYLE, type PackDelivery } from "@/lib/delivery-style";
 import { PackCard, ActorInput, type PackCardOrder } from "./PackCard";
 
 export const metadata = { title: "Expedice" };
 export const dynamic = "force-dynamic";
 
-export default async function ExpedicePage() {
+export default async function ExpedicePage({ searchParams }: { searchParams: Promise<{ doprava?: string }> }) {
   await requireAdmin();
+  const filter = (await searchParams).doprava;
+  const only = filter === "PACKETA" || filter === "PICKUP" || filter === "SHIPPING" ? (filter as PackDelivery) : null;
   maybeExpireStaleOrders();
   const settings = await getSettings();
 
@@ -31,7 +34,8 @@ export default async function ExpedicePage() {
     }),
   ]);
 
-  const cards: PackCardOrder[] = queue.map((o) => ({
+  const count = (d: PackDelivery) => queue.filter((o) => o.deliveryMethod === d).length;
+  const cards: PackCardOrder[] = queue.filter((o) => !only || o.deliveryMethod === only).map((o) => ({
     id: o.id,
     number: o.number,
     customer: `${o.firstName} ${o.lastName}`,
@@ -70,7 +74,22 @@ export default async function ExpedicePage() {
         </p>
       )}
 
-      <p className="mt-6 text-sm text-muted">K odeslání: <strong className="text-cream">{cards.length}</strong></p>
+      <nav aria-label="Filtr způsobu doručení" className="mt-6 flex flex-wrap gap-2">
+        <Link href="/admin/expedice" className={`border-2 px-4 py-3 text-lg font-bold ${!only ? "border-gold text-gold-light" : "border-line text-muted"}`}>
+          VŠE ({queue.length})
+        </Link>
+        {(["PACKETA", "PICKUP", "SHIPPING"] as const).map((d) => (
+          <Link
+            key={d}
+            href={`/admin/expedice?doprava=${d}`}
+            className="border-2 px-4 py-3 text-lg font-extrabold text-white"
+            style={{ backgroundColor: DELIVERY_STYLE[d].hex, borderColor: only === d ? "#fff" : DELIVERY_STYLE[d].hex, opacity: only && only !== d ? 0.5 : 1 }}
+          >
+            {DELIVERY_STYLE[d].mark} {DELIVERY_STYLE[d].word} ({count(d)})
+          </Link>
+        ))}
+      </nav>
+      <p className="mt-4 text-sm text-muted">Zobrazeno: <strong className="text-cream">{cards.length}</strong></p>
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
         {cards.length === 0 && <p className="border border-line p-8 text-center text-muted lg:col-span-2">Nic k odeslání. 🎉</p>}
         {cards.map((o) => (

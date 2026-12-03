@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import type { PackStatus } from "@prisma/client";
+import { DELIVERY_STYLE } from "@/lib/delivery-style";
 import { packStepAction, type ActionState } from "../../actions";
 
 export type PackCardOrder = {
@@ -58,7 +59,6 @@ const STEPS: Record<PackCardOrder["delivery"], string[]> = {
   SHIPPING: ["Zkontrolovat", "Štítek", "Nalepit", "Kurýrovi"],
   PICKUP: ["Zkontrolovat", "Štítek", "Nalepit", "K převzetí"],
 };
-const DELIVERY_BADGE: Record<PackCardOrder["delivery"], string> = { PACKETA: "Zásilkovna", SHIPPING: "Kurýr", PICKUP: "FAČR – osobní převzetí" };
 const stepIndex = (o: PackCardOrder) => {
   switch (o.status) {
     case "NEW":
@@ -86,8 +86,8 @@ const HAND_CONFIRM: Record<PackCardOrder["delivery"], string> = {
 };
 
 const bigBtn =
-  "w-full bg-gold px-4 py-4 text-base font-bold text-ink transition-colors hover:bg-gold-light disabled:cursor-not-allowed disabled:opacity-40";
-const ghostBtn = "w-full border border-gold px-4 py-3 text-sm font-semibold text-gold-light hover:bg-gold hover:text-ink disabled:opacity-40";
+  "w-full bg-gold px-4 py-5 text-xl font-bold text-ink transition-colors hover:bg-gold-light disabled:cursor-not-allowed disabled:opacity-40";
+const ghostBtn = "w-full border-2 border-gold px-4 py-4 text-lg font-semibold text-gold-light hover:bg-gold hover:text-ink disabled:opacity-40";
 const inputCls = "mt-1 w-full border border-line bg-ink px-3 py-2 text-sm text-cream focus:border-gold focus:outline-none";
 
 export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiReady: boolean }) {
@@ -116,26 +116,32 @@ export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiRead
     });
   };
 
+  const style = DELIVERY_STYLE[o.delivery];
   const idx = stepIndex(o);
   const labelHref = o.delivery === "PACKETA" ? `/admin/zasilkovna/stitek/${o.id}` : `/admin/expedice/stitek/${o.id}`;
   const uncertain = o.status === "UNCERTAIN";
   const allChecked = checked.every(Boolean);
 
   return (
-    <article className={`border bg-panel p-4 sm:p-5 ${uncertain ? "border-danger/60" : "border-line"}`}>
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <a href={`/admin/objednavky/${o.id}`} className="font-serif text-xl font-bold text-gold">
-            {o.number}
-          </a>
-          <p className="text-sm">
-            {o.customer} · <span className="whitespace-nowrap">{o.phone}</span>
-          </p>
-        </div>
-        <span className="border border-line px-2 py-1 text-xs text-muted">{DELIVERY_BADGE[o.delivery]}</span>
+    <article className={`overflow-hidden border-4 bg-panel ${uncertain ? "border-danger" : ""}`} style={uncertain ? undefined : { borderColor: style.hex }}>
+      {/* Obrovský nápis způsobu doručení – poznat na první pohled i bez brýlí */}
+      <div className="flex items-center justify-between gap-3 px-4 py-3 text-white" style={{ backgroundColor: style.hex }} aria-label={`Způsob doručení: ${style.word}`}>
+        <span className="text-4xl font-extrabold tracking-wide sm:text-5xl">
+          <span aria-hidden="true">{style.mark} </span>
+          {style.word}
+        </span>
+        <span className="text-right text-sm font-semibold leading-tight sm:text-base">{style.sub}</span>
+      </div>
+      <div className="p-4 sm:p-5">
+      <header>
+        <a href={`/admin/objednavky/${o.id}`} className="font-serif text-4xl font-bold text-gold">
+          #{o.number}
+        </a>
+        <p className="mt-1 text-xl font-semibold">{o.customer}</p>
+        <p className="text-xl font-semibold whitespace-nowrap">{o.phone}</p>
       </header>
 
-      <ol className="mt-4 grid grid-cols-4 gap-1 text-center text-[11px] sm:text-xs" aria-label="Postup">
+      <ol className="mt-4 grid grid-cols-4 gap-1 text-center text-xs font-semibold sm:text-sm" aria-label="Postup">
         {STEPS[o.delivery].map((s, i) => (
           <li key={s} className={`border-t-4 pt-1 ${i < idx ? "border-ok text-ok" : i === idx ? "border-gold text-gold-light" : "border-line text-muted"}`}>
             {i + 1}. {s}
@@ -143,25 +149,25 @@ export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiRead
         ))}
       </ol>
 
-      <div className="mt-4 text-sm">
-        <p className="text-muted">Doručit na:</p>
-        <p className="font-semibold">{o.destination || "—"}</p>
-        {o.note && <p className="mt-2 border border-warn/50 p-2 text-warn">Poznámka zákazníka: {o.note}</p>}
+      <div className="mt-4 text-lg">
+        <p className="text-sm text-muted">Doručit na:</p>
+        <p className="font-bold">{o.destination || "—"}</p>
+        {o.note && <p className="mt-2 border border-warn/50 p-2 text-base text-warn">Poznámka zákazníka: {o.note}</p>}
       </div>
 
       <div className="mt-4">
         {o.status === "NEW" && (
           <>
-            <p className="text-sm text-muted">Zabalte a odškrtněte, že je všechno v krabici:</p>
+            <p className="text-base text-muted">Zabalte a odškrtněte, že je všechno v krabici:</p>
             <ul className="mt-2 space-y-2">
               {o.items.map((it, i) => (
                 <li key={i}>
-                  <label className="flex cursor-pointer items-center gap-3 border border-line p-3 text-base">
+                  <label className="flex cursor-pointer items-center gap-3 border-2 border-line p-4 text-xl">
                     <input
                       type="checkbox"
                       checked={checked[i]}
                       onChange={(e) => setChecked((c) => c.map((v, j) => (j === i ? e.target.checked : v)))}
-                      className="h-6 w-6 accent-[var(--gold)]"
+                      className="h-8 w-8 accent-[var(--gold)]"
                     />
                     <span>
                       <strong>{it.quantity}×</strong> {it.name}
@@ -242,7 +248,12 @@ export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiRead
             <button className={`${bigBtn} mt-3`} disabled={pending || !labelOpened} onClick={() => run("label")}>
               3. Štítek je nalepený na krabici
             </button>
-            {!labelOpened && <p className="mt-1 text-xs text-muted">Nejdřív otevřete štítek.</p>}
+            {!labelOpened && <p className="mt-1 text-sm text-muted">Nejdřív otevřete štítek.</p>}
+            {o.delivery === "PACKETA" && (
+              <a href={`/admin/expedice/stitek/${o.id}`} target="_blank" rel="noreferrer" className="mt-3 block text-center text-base text-gold-light underline underline-offset-4">
+                + Velká nálepka „ZÁSILKOVNA“ (rozlišení na polici)
+              </a>
+            )}
           </>
         )}
 
@@ -279,6 +290,7 @@ export function PackCard({ order: o, apiReady }: { order: PackCardOrder; apiRead
         </p>
       )}
       <p className="mt-3 text-xs text-muted">Zaplaceno {o.paidAt}</p>
+      </div>
     </article>
   );
 }

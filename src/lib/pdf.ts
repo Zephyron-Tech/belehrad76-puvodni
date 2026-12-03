@@ -6,6 +6,7 @@ import type { Settings } from "./settings";
 import type { OrderWithItems } from "./mail/templates";
 import { formatCzk, formatDateTime, formatZip } from "./format";
 import { DELIVERY_LABEL, PAYMENT_LABEL } from "./labels";
+import { DELIVERY_STYLE } from "./delivery-style";
 
 const FONT_DIR = path.join(process.cwd(), "assets", "fonts");
 let fontCache: { regular: Buffer; bold: Buffer } | null = null;
@@ -277,8 +278,9 @@ function wrapLines(value: string, font: PDFFont, size: number, maxWidth: number,
 }
 
 /**
- * Vlastní štítek na balík (A6): číslo objednávky, jméno a telefon příjemce, způsob předání a obsah.
- * Používá se u osobního převzetí a vlastního kurýra (u Zásilkovny je štítek jejich). PIN se na štítek NEtiskne.
+ * Vlastní štítek na balík (A6): obrovský nápis způsobu doručení, číslo objednávky, jméno a telefon příjemce a obsah.
+ * Nutný u osobního převzetí a vlastního kurýra; u Zásilkovny slouží jako rozlišovací nálepka vedle štítku Zásilkovny.
+ * PIN se na štítek NEtiskne.
  */
 export async function packLabelPdf(order: OrderWithItems, settings: Settings): Promise<Buffer> {
   const pdf = await PDFDocument.create();
@@ -300,16 +302,19 @@ export async function packLabelPdf(order: OrderWithItems, settings: Settings): P
   page.drawText("MISTŘI EVROPY · BĚLEHRAD 1976", { x: m, y: y - 10, font: bold, size: 10, color: GOLD });
   y -= 34;
 
-  const big = `#${order.number}`;
-  const bigSize = Math.min(46, (inner / bold.widthOfTextAtSize(big, 46)) * 46);
-  page.drawText(big, { x: m, y: y - bigSize + 8, font: bold, size: bigSize, color: INK });
-  y -= bigSize + 10;
+  // Velký pruh se způsobem doručení (poznat na první pohled i bez brýlí; i v černobílém tisku je hlavní nápis)
+  const st = DELIVERY_STYLE[order.deliveryMethod === "PICKUP" ? "PICKUP" : order.deliveryMethod === "SHIPPING" ? "SHIPPING" : "PACKETA"];
+  const bandH = 78;
+  page.drawRectangle({ x: m - 4, y: y - bandH + 4, width: inner + 8, height: bandH, color: rgb(...st.rgb) });
+  const wordSize = Math.min(40, ((inner - 8) / bold.widthOfTextAtSize(st.word, 40)) * 40);
+  page.drawText(st.word, { x: m + 4, y: y - bandH / 2 - wordSize / 3 + 8, font: bold, size: wordSize, color: rgb(1, 1, 1) });
+  page.drawText(st.sub, { x: m + 4, y: y - bandH + 14, font: regular, size: 9, color: rgb(1, 1, 1) });
+  y -= bandH + 10;
 
-  const method =
-    order.deliveryMethod === "PICKUP" ? "OSOBNÍ PŘEVZETÍ – FAČR" : order.deliveryMethod === "SHIPPING" ? "KURÝR – ROZVOZ" : DELIVERY_LABEL[order.deliveryMethod].toUpperCase();
-  page.drawRectangle({ x: m, y: y - 22, width: inner, height: 24, color: INK });
-  page.drawText(method, { x: m + 8, y: y - 15, font: bold, size: 11, color: rgb(1, 1, 1) });
-  y -= 42;
+  const big = `#${order.number}`;
+  const bigSize = Math.min(52, (inner / bold.widthOfTextAtSize(big, 52)) * 52);
+  page.drawText(big, { x: m, y: y - bigSize + 8, font: bold, size: bigSize, color: INK });
+  y -= bigSize + 8;
 
   const line = (t: string, font: PDFFont, size: number, gap = 4) => {
     for (const l of wrapLines(t, font, size, inner, 3)) {
@@ -317,9 +322,13 @@ export async function packLabelPdf(order: OrderWithItems, settings: Settings): P
       y -= size + gap;
     }
   };
-  line(`${order.firstName} ${order.lastName}`, bold, 16, 6);
-  line(`Tel.: ${order.phone}`, bold, 14, 6);
-  if (order.deliveryMethod === "SHIPPING") {
+  line(`${order.firstName} ${order.lastName}`, bold, 17, 5);
+  line(`Tel.: ${order.phone}`, bold, 15, 5);
+  if (order.deliveryMethod === "PACKETA") {
+    y -= 2;
+    line([order.packetaPointName, order.packetaPointAddress].filter(Boolean).join(", "), regular, 10, 3);
+    if (order.packetaBarcodes.length) line(order.packetaBarcodes.join(", "), regular, 9, 3);
+  } else if (order.deliveryMethod === "SHIPPING") {
     y -= 2;
     line([order.street, `${formatZip(order.zip)} ${order.city ?? ""}`.trim()].filter(Boolean).join(", "), regular, 11, 4);
   } else if (order.deliveryMethod === "PICKUP") {
@@ -333,7 +342,7 @@ export async function packLabelPdf(order: OrderWithItems, settings: Settings): P
   page.drawText("OBSAH", { x: m, y: y - 8, font: bold, size: 8, color: MUTED });
   y -= 18;
   for (const it of order.items) {
-    if (y < 80) break;
+    if (y < 48) break;
     line(`${it.quantity}× ${it.name}`, regular, 11, 3);
   }
 
