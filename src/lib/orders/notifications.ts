@@ -2,7 +2,7 @@ import { prisma } from "../db";
 import { env } from "../env";
 import { getSettings, type Settings } from "../settings";
 import { sendMail } from "../mail/transport";
-import { handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
+import { courierAssignedMail, handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
 import { legalPagePdf, paymentConfirmationPdf } from "../pdf";
 import { qrPng, transferInstructions } from "../bank";
 import { sendMetaPurchase } from "../meta-capi";
@@ -109,6 +109,20 @@ export async function sendShippedNotification(orderId: number) {
   const settings = await getSettings();
   await once(orderId, "shippedMailSentAt", async () => {
     const mail = shippedMail(order, settings, { orderUrl: orderLink(order.publicToken) });
+    await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+  });
+}
+
+/**
+ * Zákazník dostane e-mail s PINem a lhůtou „do dvou dnů“ až ve chvíli, kdy zásilku (FAČR / vlastní kurýr) převezme kurýr.
+ * Jednorázové (společně s razítkem shippedMailSentAt), takže přeřazení na jiného kurýra další e-mail nevyvolá.
+ */
+export async function sendCourierAssignedNotification(orderId: number) {
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
+  if (order.anonymizedAt || !order.handoverPin || order.status !== "SHIPPED") return;
+  const settings = await getSettings();
+  await once(orderId, "shippedMailSentAt", async () => {
+    const mail = courierAssignedMail(order, settings, { orderUrl: orderLink(order.publicToken) });
     await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
   });
 }

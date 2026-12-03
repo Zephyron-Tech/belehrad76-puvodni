@@ -41,6 +41,8 @@ enum AdminRole {
   ADMIN
   /// Skladník – zatím se nevynucuje (viz isWarehouse v lib/auth)
   WAREHOUSE
+  /// Kurýr – vidí jen kurýrní přehled /admin/kuryr, přihlášení bez 2FA, dlouhá session
+  COURIER
 }
 
 enum PaymentMethod {
@@ -165,19 +167,26 @@ model Order {
   /// Obsluha zvolila „Nevydat“ (např. zákazník nemá 18 let)
   handoverRefusedAt      DateTime?
 
+  // Kurýrní přehled: kdo zásilku vozí (jen evidence, nic se nevaliduje)
+  courierId         Int?
+  courier           AdminUser? @relation("OrderCourier", fields: [courierId], references: [id], onDelete: SetNull)
+  courierAssignedAt DateTime?
+  /// Kdy odešlo poslední varování, že zásilka čeká v palírně bez kurýra
+  staleWarnedAt     DateTime?
+
   // Platba převodem s ověřováním e-mailem (SPECIFIKACE 5b)
   /// Jednorázový token odkazů v posledním ověřovacím e-mailu (Zaplaceno / Nezaplaceno) – bez přihlášení;
   /// nový e-mail vydá nový token, první rozhodnutí ho spotřebuje (null)
-  verifyToken       String?              @unique
-  verifyState       TransferVerifyState?
+  verifyToken      String?              @unique
+  verifyState      TransferVerifyState?
   /// Kdy odešel poslední ověřovací e-mail (další za 24 h, dokud ověřovatel nerozhodne)
-  verifyMailSentAt  DateTime?
+  verifyMailSentAt DateTime?
   /// Zákazník klikl „Zaplaceno“ – ověřovateli hned odejde ověřovací e-mail (rychlejší ověření)
-  paymentClaimedAt  DateTime?
-  reminderSentAt    DateTime?
-  reminderCount     Int                  @default(0)
+  paymentClaimedAt DateTime?
+  reminderSentAt   DateTime?
+  reminderCount    Int                  @default(0)
   /// Kdy se naposledy změnil stav objednávky nebo stav ověření („jak dlouho je v posledním stavu“)
-  stateChangedAt    DateTime             @default(now())
+  stateChangedAt   DateTime             @default(now())
 
   // Fakturační údaje (volitelné)
   companyName String?
@@ -230,14 +239,14 @@ model Order {
 
 /// Pokusy o výdej na výdejní stránce (bez zadaných PINů)
 model HandoverAttempt {
-  id        Int      @id @default(autoincrement())
-  createdAt DateTime @default(now())
-  orderId   Int?
+  id          Int      @id @default(autoincrement())
+  createdAt   DateTime @default(now())
+  orderId     Int?
   /// Zadané číslo objednávky (zkrácené), i když neexistuje
   numberTried String
-  ip        String?
+  ip          String?
   /// ok, wrong_pin, locked, unknown_order, issued, refused
-  result    String
+  result      String
 
   @@index([createdAt])
   @@index([orderId])
@@ -302,10 +311,17 @@ model AdminUser {
   lockedUntil    DateTime?
   lastLoginAt    DateTime?
   role           AdminRole @default(ADMIN)
+  /// Jméno kurýra v přehledu
+  displayName    String?
+  /// Vypnutý kurýr se nemůže přihlásit ani se mu nepřiřazují zásilky
+  active         Boolean   @default(true)
+  /// Zásilky na FAČR se automaticky přiřazují tomuto kurýrovi
+  autoFacr       Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  sessions AdminSession[]
+  sessions      AdminSession[]
+  courierOrders Order[]        @relation("OrderCourier")
 }
 
 model AdminSession {

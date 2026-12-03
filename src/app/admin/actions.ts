@@ -15,6 +15,7 @@ import { AppError, userMessage } from "@/lib/errors";
 import { createPacketsForOrder } from "@/lib/packeta";
 import { backfillPins, issueNewPin, rotateHandoverToken, unlockHandover } from "@/lib/orders/handover";
 import { confirmChecked, createShipment, effectivePackStatus, handOver, markLabelPrinted, resolveUncertain } from "@/lib/orders/fulfillment";
+import { createCourier, resetCourierPassword, seedDefaultCouriers, setAutoFacr, setCourierActive } from "@/lib/orders/courier";
 import { resolveVerification } from "@/lib/orders/transfer-verify";
 
 export type ActionState = { error?: string; ok?: string } | undefined;
@@ -293,6 +294,53 @@ export async function handoverAdminAction(_: ActionState, form: FormData): Promi
     }
   } catch (err) {
     if (!(err instanceof AppError)) console.error("[admin] handover action failed", err);
+    return { error: userMessage(err, "Akci se nepodařilo provést.") };
+  }
+}
+
+/** Správa kurýrů: výchozí kurýři, nový kurýr, nové heslo, vypnout/zapnout, kurýr pro FAČR. Hesla se zobrazí jen jednou. */
+export async function courierAdminAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = await getClientIp();
+  const ctx = { source: "admin" as const, ip };
+  const what = String(form.get("what") ?? "");
+  const id = Number(form.get("id"));
+  try {
+    switch (what) {
+      case "seed": {
+        const created = await seedDefaultCouriers(ctx);
+        revalidatePath("/admin/kuryri");
+        return created.length
+          ? { ok: `Založeno. Zapište si přihlášení (heslo se už nezobrazí): ${created.map((c) => `${c.name}: ${c.login} / ${c.password}`).join(" · ")}` }
+          : { ok: "Výchozí kurýři už existují." };
+      }
+      case "create": {
+        const c = await createCourier({ name: String(form.get("name") ?? ""), login: String(form.get("login") ?? ""), password: String(form.get("password") ?? "") }, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: `Kurýr ${c.name} založen. Přihlášení: ${c.login} / ${c.password} (heslo se už nezobrazí).` };
+      }
+      case "password": {
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        const r = await resetCourierPassword(id, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: `Nové heslo pro ${r.login}: ${r.password} (už se nezobrazí, kurýr je odhlášen).` };
+      }
+      case "enable":
+      case "disable":
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        await setCourierActive(id, what === "enable", ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: what === "enable" ? "Kurýr je zapnutý." : "Kurýr je vypnutý a odhlášen, jeho zásilky jsou zase bez kurýra." };
+      case "facr":
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        await setAutoFacr(id, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: "Zásilky na FAČR se budou přiřazovat tomuto kurýrovi." };
+      default:
+        return { error: "Neplatný požadavek." };
+    }
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error("[admin] courier action failed", err);
     return { error: userMessage(err, "Akci se nepodařilo provést.") };
   }
 }

@@ -434,6 +434,30 @@ ${button(opts.orderUrl, "Stav objednávky")}`,
   return { subject: title, html, text };
 }
 
+/**
+ * E-mail zákazníkovi ve chvíli, kdy zásilku (FAČR / vlastní kurýr) převzal kurýr: potvrzení lhůty a PIN pro převzetí.
+ * Dřív se zákazníkovi nic neposílá, aby PIN nedostal dřív, než se někdo o zásilku postará.
+ */
+export function courierAssignedMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
+  const pickup = order.deliveryMethod === "PICKUP";
+  const title = `Objednávka ${order.number}: zboží bude doručeno během dvou dnů`;
+  const lead = pickup
+    ? "O vaši objednávku se postaral kurýr. Zboží bude doručeno do místa osobního převzetí během dvou dnů."
+    : "O vaši objednávku se postaral kurýr. Zboží vám bude doručeno během dvou dnů.";
+  const html = layout(
+    settings,
+    title,
+    `${statusBlock("neutral", "Zboží bude doručeno během dvou dnů", `Objednávka č. ${order.number}`)}
+${para(lead, { center: true })}
+${deliveryBlock(order, settings)}
+${pinBlock(order, pickup ? "pickup" : "courier")}
+${button(opts.orderUrl, "Stav objednávky")}`,
+    `Objednávka ${order.number}: zboží bude doručeno během dvou dnů.`,
+  );
+  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM DVOU DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n\nStav objednávky: ${opts.orderUrl}\n`;
+  return { subject: title, html, text };
+}
+
 /** Samostatný e-mail s PINem (doplnění PINu u starší objednávky, nový PIN po ztrátě). */
 export function handoverPinMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
   const pickup = order.deliveryMethod === "PICKUP";

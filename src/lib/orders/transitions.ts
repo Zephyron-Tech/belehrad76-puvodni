@@ -4,7 +4,7 @@ import { audit, type ActionContext } from "../audit";
 import { OutOfStockError, TransitionError } from "../errors";
 import { releaseStock, reserveStock } from "./stock";
 import { generatePin, isPinDelivery } from "./handover-pin";
-import { sendCancelledNotification, sendPaidNotifications, sendShippedNotification } from "./notifications";
+import { sendCancelledNotification, sendPaidNotifications, sendCourierAssignedNotification, sendShippedNotification } from "./notifications";
 
 export { TransitionError };
 
@@ -133,9 +133,16 @@ export async function markShipped(
     if (order.deliveryMethod === "SHIPPING" && !carrier) throw new TransitionError("Vyplňte dopravce.");
     if (order.deliveryMethod === "PACKETA") carrier ??= "Zásilkovna";
 
+    // Zásilka na FAČR jde automaticky kurýrovi s „autoFacr“ (Natálie), pokud takový je
+    const facrCourier =
+      order.deliveryMethod === "PICKUP" && !order.courierId
+        ? await tx.adminUser.findFirst({ where: { role: "COURIER", active: true, autoFacr: true }, select: { id: true } })
+        : null;
+
     await tx.order.update({
       where: { id: order.id },
       data: {
+        ...(facrCourier ? { courierId: facrCourier.id, courierAssignedAt: new Date() } : {}),
         status: "SHIPPED",
         shippedAt: new Date(),
         carrier,
@@ -151,7 +158,15 @@ export async function markShipped(
   });
 
   if (changed) {
-    await sendShippedNotification(orderId).catch((err) => console.error("[mail] shipped notification failed", err));
+    // FAČR / vlastní kurýr: zákazník nedostane nic, dokud zásilku nepřevezme kurýr (u FAČR hned při automatickém přiřazení)
+    const afterShip = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { deliveryMethod: true, courierId: true } });
+    const send =
+      afterShip.deliveryMethod === "PICKUP" || afterShip.deliveryMethod === "SHIPPING"
+        ? afterShip.courierId
+          ? sendCourierAssignedNotification(orderId)
+          : Promise.resolve()
+        : sendShippedNotification(orderId);
+    await send.catch((err) => console.error("[mail] shipped notification failed", err));
   }
 }
 

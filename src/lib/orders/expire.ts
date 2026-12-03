@@ -1,6 +1,7 @@
 import { prisma } from "../db";
 import { syncOrderPayments } from "./payments";
 import { sendPaidNotifications } from "./notifications";
+import { warnStaleParcels } from "./courier";
 import { resendPendingVerifications, switchGopayToTransfer } from "./transfer-verify";
 
 /**
@@ -65,4 +66,6 @@ export function maybeExpireStaleOrders() {
   expireStaleOrders().catch((err) => console.error("[expire] failed", err));
   // Ověřovací e-maily plateb převodem každých 24 h – cron na Vercelu (Hobby) běží jen 1× denně
   resendPendingVerifications().catch((err) => console.error("[verify] resend failed", err));
+  // Varování: zásilka v palírně >2 dny bez kurýra (e-mail nejvýš každých 8 h)
+  warnStaleParcels().catch((err) => console.error("[courier] warn failed", err));
 }
