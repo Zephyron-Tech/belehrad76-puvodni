@@ -298,27 +298,52 @@ export async function packLabelPdf(order: OrderWithItems, settings: Settings): P
   const inner = W - 2 * m;
   let y = H - m;
 
-  page.drawRectangle({ x: 8, y: 8, width: W - 16, height: H - 16, borderColor: INK, borderWidth: 1.5 });
-  page.drawText("MISTŘI EVROPY · BĚLEHRAD 1976", { x: m, y: y - 10, font: bold, size: 10, color: GOLD });
+  // Štítek je černobílý (tiskne se na černobílé tiskárně): způsoby doručení se liší nápisem, tvarem značky a vzhledem pruhu –
+  // ZÁSILKOVNA = plný černý pruh s bílým písmem ■, FAČR = bílý pruh s tlustým rámem ▲, KURÝR = bílý pruh s dvojitým rámem ●.
+  const BLACK = rgb(0, 0, 0);
+  const GREY = rgb(0.25, 0.25, 0.25);
+  const WHITE = rgb(1, 1, 1);
+  const kind = order.deliveryMethod === "PICKUP" ? "PICKUP" : order.deliveryMethod === "SHIPPING" ? "SHIPPING" : "PACKETA";
+  const st = DELIVERY_STYLE[kind];
+
+  page.drawRectangle({ x: 8, y: 8, width: W - 16, height: H - 16, borderColor: BLACK, borderWidth: 1.5 });
+  page.drawText("MISTŘI EVROPY · BĚLEHRAD 1976", { x: m, y: y - 10, font: bold, size: 10, color: BLACK });
   y -= 34;
 
-  // Velký pruh se způsobem doručení (poznat na první pohled i bez brýlí; i v černobílém tisku je hlavní nápis)
-  const st = DELIVERY_STYLE[order.deliveryMethod === "PICKUP" ? "PICKUP" : order.deliveryMethod === "SHIPPING" ? "SHIPPING" : "PACKETA"];
   const bandH = 78;
-  page.drawRectangle({ x: m - 4, y: y - bandH + 4, width: inner + 8, height: bandH, color: rgb(...st.rgb) });
-  const wordSize = Math.min(40, ((inner - 8) / bold.widthOfTextAtSize(st.word, 40)) * 40);
-  page.drawText(st.word, { x: m + 4, y: y - bandH / 2 - wordSize / 3 + 8, font: bold, size: wordSize, color: rgb(1, 1, 1) });
-  page.drawText(st.sub, { x: m + 4, y: y - bandH + 14, font: regular, size: 9, color: rgb(1, 1, 1) });
+  const bx = m - 4;
+  const by = y - bandH + 4;
+  const bw = inner + 8;
+  const filled = kind === "PACKETA";
+  const fg = filled ? WHITE : BLACK;
+  if (filled) page.drawRectangle({ x: bx, y: by, width: bw, height: bandH, color: BLACK });
+  else if (kind === "PICKUP") page.drawRectangle({ x: bx, y: by, width: bw, height: bandH, borderColor: BLACK, borderWidth: 5 });
+  else {
+    page.drawRectangle({ x: bx, y: by, width: bw, height: bandH, borderColor: BLACK, borderWidth: 2 });
+    page.drawRectangle({ x: bx + 5, y: by + 5, width: bw - 10, height: bandH - 10, borderColor: BLACK, borderWidth: 2 });
+  }
+  // Značka vpravo (vektorově, bez závislosti na písmu)
+  const mk = 34;
+  const mx = bx + bw - mk - 12;
+  const my = by + bandH / 2 - mk / 2;
+  if (kind === "PACKETA") page.drawRectangle({ x: mx, y: my, width: mk, height: mk, color: fg });
+  else if (kind === "PICKUP") page.drawSvgPath(`M ${mk / 2} 0 L ${mk} ${mk} L 0 ${mk} Z`, { x: mx, y: my + mk, color: fg });
+  else page.drawCircle({ x: mx + mk / 2, y: my + mk / 2, size: mk / 2, color: fg });
+
+  const textW = bw - mk - 36;
+  const wordSize = Math.min(38, (textW / bold.widthOfTextAtSize(st.word, 38)) * 38);
+  page.drawText(st.word, { x: m + 8, y: y - bandH / 2 - wordSize / 3 + 8, font: bold, size: wordSize, color: fg });
+  page.drawText(st.sub, { x: m + 8, y: y - bandH + 16, font: regular, size: 9, color: fg });
   y -= bandH + 10;
 
   const big = `#${order.number}`;
   const bigSize = Math.min(52, (inner / bold.widthOfTextAtSize(big, 52)) * 52);
-  page.drawText(big, { x: m, y: y - bigSize + 8, font: bold, size: bigSize, color: INK });
+  page.drawText(big, { x: m, y: y - bigSize + 8, font: bold, size: bigSize, color: BLACK });
   y -= bigSize + 8;
 
   const line = (t: string, font: PDFFont, size: number, gap = 4) => {
     for (const l of wrapLines(t, font, size, inner, 3)) {
-      page.drawText(l, { x: m, y: y - size, font, size, color: INK });
+      page.drawText(l, { x: m, y: y - size, font, size, color: BLACK });
       y -= size + gap;
     }
   };
@@ -337,9 +362,9 @@ export async function packLabelPdf(order: OrderWithItems, settings: Settings): P
   }
 
   y -= 8;
-  page.drawLine({ start: { x: m, y }, end: { x: W - m, y }, thickness: 0.8, color: MUTED });
+  page.drawLine({ start: { x: m, y }, end: { x: W - m, y }, thickness: 0.8, color: GREY });
   y -= 16;
-  page.drawText("OBSAH", { x: m, y: y - 8, font: bold, size: 8, color: MUTED });
+  page.drawText("OBSAH", { x: m, y: y - 8, font: bold, size: 8, color: GREY });
   y -= 18;
   for (const it of order.items) {
     if (y < 48) break;
@@ -351,7 +376,7 @@ export async function packLabelPdf(order: OrderWithItems, settings: Settings): P
     y: m + 6,
     font: regular,
     size: 7.5,
-    color: MUTED,
+    color: GREY,
     maxWidth: inner,
   });
   return Buffer.from(await pdf.save());

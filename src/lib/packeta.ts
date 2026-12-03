@@ -155,9 +155,9 @@ async function mockLabelPdf(packetIds: string[]): Promise<Buffer> {
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
   for (const id of packetIds) {
     const page = doc.addPage([298, 420]); // A6
-    page.drawRectangle({ x: 10, y: 10, width: 278, height: 400, borderColor: rgb(0.7, 0.1, 0.1), borderWidth: 3 });
-    page.drawText("ZKUSEBNI STITEK", { x: 40, y: 360, size: 24, font, color: rgb(0.7, 0.1, 0.1) });
-    page.drawText("NENI SKUTECNA ZASILKA", { x: 40, y: 330, size: 16, font, color: rgb(0.7, 0.1, 0.1) });
+    page.drawRectangle({ x: 10, y: 10, width: 278, height: 400, borderColor: rgb(0, 0, 0), borderWidth: 3 });
+    page.drawText("ZKUSEBNI STITEK", { x: 40, y: 360, size: 24, font, color: rgb(0, 0, 0) });
+    page.drawText("NENI SKUTECNA ZASILKA", { x: 40, y: 330, size: 16, font, color: rgb(0, 0, 0) });
     page.drawText(`Z${id}`, { x: 40, y: 240, size: 28, font });
     page.drawText("Zasilkovna - figurina (PACKETA_MODE=mock)", { x: 30, y: 40, size: 10, font });
   }
