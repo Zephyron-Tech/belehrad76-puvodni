@@ -79,7 +79,7 @@ export async function checkPin(numberInput: string, pinInput: string, ip: string
 
   const order = await prisma.order.findUnique({ where: { number }, include: { items: true } });
   const eligible =
-    order && !order.anonymizedAt && isPinDelivery(order.deliveryMethod) && (order.status === "SHIPPED" || order.status === "COMPLETED") && order.handoverPin;
+    order && !order.anonymizedAt && isPinDelivery(order.deliveryMethod) && (order.status === "PAID" || order.status === "SHIPPED" || order.status === "COMPLETED") && order.handoverPin;
   if (!order || !eligible) {
     await logAttempt(order?.id ?? null, number, ip, "unknown_order");
     return { ok: false, reason: "invalid" };
@@ -124,13 +124,14 @@ export async function issueOrder(numberInput: string, pinInput: string, ctx: Act
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
     const fresh = await tx.order.findUniqueOrThrow({ where: { id: order.id } });
     if (fresh.status === "COMPLETED") return { alreadyDone: true };
-    if (fresh.status !== "SHIPPED") throw new TransitionError("Objednávku už nelze vydat.");
+    if (fresh.status !== "SHIPPED" && fresh.status !== "PAID") throw new TransitionError("Objednávku už nelze vydat.");
     const now = new Date();
+    // Záložní cesta: zaplacená objednávka se může vydat i bez kroku „odesláno“ (ven z fronty expedice)
     await tx.order.update({
       where: { id: order.id },
-      data: { status: "COMPLETED", completedAt: now, handedOverAt: now, stateChangedAt: now },
+      data: { status: "COMPLETED", completedAt: now, handedOverAt: now, stateChangedAt: now, ...(fresh.status === "PAID" ? { packStatus: "HANDED_OVER" } : {}) },
     });
-    await audit({ action: "status_change", orderId: order.id, fromStatus: "SHIPPED", toStatus: "COMPLETED", detail: "Vydáno proti PINu" }, ctx, tx);
+    await audit({ action: "status_change", orderId: order.id, fromStatus: fresh.status, toStatus: "COMPLETED", detail: "Vydáno proti PINu" }, ctx, tx);
     return { alreadyDone: false };
   });
   await logAttempt(order.id, order.number, ctx.ip ?? null, result.alreadyDone ? "issued_again" : "issued");
@@ -158,14 +159,15 @@ export async function unlockHandover(orderId: number, ctx: ActionContext) {
  * Nový PIN (doplní ho i starším objednávkám, které ho nemají) a e-mail zákazníkovi.
  * Jen u odeslané (připravené k převzetí) objednávky s PIN-doručením.
  */
-export async function issueNewPin(orderId: number, ctx: ActionContext): Promise<{ mailed: boolean }> {
+export async function issueNewPin(orderId: number, ctx: ActionContext, opts: { mail?: boolean } = {}): Promise<{ mailed: boolean }> {
   const pin = generatePin();
   const res = await prisma.order.updateMany({
-    where: { id: orderId, status: "SHIPPED", deliveryMethod: { in: ["PICKUP", "SHIPPING"] }, anonymizedAt: null },
+    where: { id: orderId, status: { in: ["PAID", "SHIPPED"] }, deliveryMethod: { in: ["PICKUP", "SHIPPING"] }, anonymizedAt: null },
     data: { handoverPin: pin, handoverFailedAttempts: 0, handoverLockedAt: null, handoverRefusedAt: null },
   });
-  if (res.count !== 1) throw new TransitionError("PIN lze vystavit jen u odeslané (připravené k převzetí) objednávky s osobním převzetím nebo kurýrem.");
+  if (res.count !== 1) throw new TransitionError("PIN lze vystavit jen u zaplacené nebo odeslané objednávky s osobním převzetím nebo kurýrem.");
   await audit({ action: "handover_pin_issued", orderId }, ctx);
+  if (opts.mail === false) return { mailed: false };
   try {
     await sendHandoverPinNotification(orderId);
     return { mailed: true };

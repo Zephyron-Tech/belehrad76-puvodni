@@ -13,6 +13,7 @@ export type WaitingOrder = {
   failed: number;
   refusedAt: string | null;
   since: string;
+  state: string;
 };
 
 const btn = "border border-gold px-3 py-2 text-sm text-gold-light hover:bg-gold hover:text-ink disabled:opacity-40";
@@ -102,7 +103,7 @@ export function HandoverAdmin({ link, rows, missingCount }: { link: string | nul
         </p>
       )}
 
-      <h2 className="mt-8 font-serif text-xl font-bold text-gold">Čekají na vydání ({rows.length})</h2>
+      <h2 className="mt-8 font-serif text-xl font-bold text-gold">Zaplacené objednávky k vydání ({rows.length})</h2>
       <div className="mt-3 overflow-x-auto border border-line">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-panel text-left text-muted">
@@ -110,6 +111,7 @@ export function HandoverAdmin({ link, rows, missingCount }: { link: string | nul
               <th className="px-3 py-2 font-medium">Objednávka</th>
               <th className="px-3 py-2 font-medium">Zákazník</th>
               <th className="px-3 py-2 font-medium">Způsob</th>
+              <th className="px-3 py-2 font-medium">Stav</th>
               <th className="px-3 py-2 font-medium">PIN</th>
               <th className="px-3 py-2 font-medium">Akce</th>
             </tr>
@@ -117,8 +119,8 @@ export function HandoverAdmin({ link, rows, missingCount }: { link: string | nul
           <tbody className="divide-y divide-line">
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-muted">
-                  Nic nečeká na vydání.
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                  Žádná zaplacená objednávka nečeká.
                 </td>
               </tr>
             )}
@@ -132,6 +134,7 @@ export function HandoverAdmin({ link, rows, missingCount }: { link: string | nul
                 </td>
                 <td className="px-3 py-2">{o.customer}</td>
                 <td className="px-3 py-2">{o.delivery}</td>
+                <td className="px-3 py-2">{o.state}</td>
                 <td className="px-3 py-2">
                   {o.pin ? <span className="font-mono">{o.pin}</span> : <span className="text-warn">chybí</span>}
                   {o.locked && <span className="block text-xs text-danger">ZAMČENO po {o.failed} špatných pokusech</span>}
@@ -150,7 +153,14 @@ export function HandoverAdmin({ link, rows, missingCount }: { link: string | nul
                       disabled={pending}
                       onClick={() => run("newpin", o.id, `Vystavit ${o.pin ? "nový " : ""}PIN a poslat ho zákazníkovi e-mailem?`)}
                     >
-                      {o.pin ? "Nový PIN + e-mail" : "Vystavit PIN + e-mail"}
+                      {o.pin ? "Nový PIN + e-mail" : "Přidělit PIN + e-mail"}
+                    </button>
+                    <button
+                      className={btn}
+                      disabled={pending}
+                      onClick={() => run("newpin_nomail", o.id, `${o.pin ? "Vystavit nový PIN" : "Přidělit PIN"} bez e-mailu? PIN uvidíte v tabulce.`)}
+                    >
+                      {o.pin ? "Nový PIN bez e-mailu" : "Přidělit PIN bez e-mailu"}
                     </button>
                   </div>
                 </td>

@@ -26,8 +26,8 @@ export default async function HandoverAdminPage() {
   const [token, waiting, missing, attempts] = await Promise.all([
     currentHandoverToken(),
     prisma.order.findMany({
-      where: { status: "SHIPPED", deliveryMethod: { in: ["PICKUP", "SHIPPING"] }, anonymizedAt: null },
-      orderBy: { shippedAt: "asc" },
+      where: { status: { in: ["PAID", "SHIPPED"] }, deliveryMethod: { in: ["PICKUP", "SHIPPING"] }, anonymizedAt: null },
+      orderBy: { id: "asc" },
     }),
     ordersWithoutPin(),
     prisma.handoverAttempt.findMany({ orderBy: { id: "desc" }, take: 40 }),
@@ -42,14 +42,15 @@ export default async function HandoverAdminPage() {
     locked: !!o.handoverLockedAt,
     failed: o.handoverFailedAttempts,
     refusedAt: o.handoverRefusedAt ? formatDateTime(o.handoverRefusedAt) : null,
-    since: o.shippedAt ? formatDateTime(o.shippedAt) : "",
+    since: formatDateTime(o.shippedAt ?? o.paidAt ?? o.createdAt),
+    state: o.status === "PAID" ? "Zaplaceno" : "Odesláno",
   }));
 
   return (
     <div>
       <h1 className="font-serif text-3xl font-bold text-gold">Výdej proti PINu</h1>
       <p className="mt-1 max-w-2xl text-sm text-muted">
-        Osobní převzetí na FAČR a vlastní kurýr. Zákazník dostane PIN e-mailem při odeslání. Obsluha na výdejní stránce zadá číslo objednávky a PIN
+        Záložní cesta: všechny zaplacené objednávky s osobním převzetím nebo kurýrem, i ty, které ještě nejsou odeslané. Každé jde přidělit PIN (s e-mailem zákazníkovi, nebo bez něj a PIN mu sdělíte sami). Zákazník při odeslání dostane PIN e-mailem také sám. Obsluha na výdejní stránce zadá číslo objednávky a PIN
         (bez přihlášení, jen přes tajný odkaz). Po {MAX_PIN_ATTEMPTS} špatných PINech se objednávka zamkne a odemknout ji můžete tady.
       </p>
       <HandoverAdmin

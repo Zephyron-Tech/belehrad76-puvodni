@@ -281,6 +281,12 @@ export async function handoverAdminAction(_: ActionState, form: FormData): Promi
         revalidatePath("/admin/vydej");
         return { ok: r.mailed ? "Nový PIN vystaven a odeslán zákazníkovi e-mailem." : "Nový PIN je vystavený, ale e-mail se nepodařilo odeslat – PIN sdělte zákazníkovi jinak." };
       }
+      case "newpin_nomail": {
+        if (!Number.isInteger(orderId)) return { error: "Neplatný požadavek." };
+        await issueNewPin(orderId, ctx, { mail: false });
+        revalidatePath("/admin/vydej");
+        return { ok: "PIN je vystavený (e-mail neodešel). Je vidět v tabulce, sdělte ho zákazníkovi." };
+      }
       case "backfill": {
         const r = await backfillPins(ctx);
         revalidatePath("/admin/vydej");

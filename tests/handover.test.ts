@@ -121,10 +121,23 @@ describe("Výdej proti PINu", () => {
     expect((await backfillPins(admin)).total).toBe(0);
   });
 
-  it("nový PIN u objednávky, která ještě nebyla odeslána, nejde vystavit", async () => {
+  it("záloha: zaplacená, ještě neodeslaná objednávka dostane PIN (bez e-mailu) a jde vydat; nezaplacená ne", async () => {
+    const unpaid = await createOrder(checkout({ deliveryMethod: "PICKUP", address: undefined }), null);
+    await expect(issueNewPin(unpaid.id, admin)).rejects.toThrow();
+
     const order = await createOrder(checkout({ deliveryMethod: "PICKUP", address: undefined }), null);
     await markPaid(order.id, admin);
-    await expect(issueNewPin(order.id, admin)).rejects.toThrow();
+    sentMailLog.length = 0;
+    expect((await issueNewPin(order.id, admin, { mail: false })).mailed).toBe(false);
+    expect(sentMailLog.find((m) => /PIN/.test(m.text ?? ""))).toBeUndefined();
+    const withPin = await get(order.id);
+    expect(withPin.status).toBe("PAID");
+    expect(withPin.handoverPin).toMatch(/^\d{6}$/);
+
+    expect((await issueOrder(withPin.number, withPin.handoverPin!, hand)).alreadyDone).toBe(false);
+    const done = await get(order.id);
+    expect(done.status).toBe("COMPLETED");
+    expect(done.packStatus).toBe("HANDED_OVER");
   });
 
   it("tajný odkaz: bez tokenu vypnuto, výměna zneplatní starý", async () => {
