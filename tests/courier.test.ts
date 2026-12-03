@@ -12,11 +12,11 @@ vi.mock("next/headers", () => ({
 import { prisma } from "@/lib/db";
 import { createOrder } from "@/lib/orders/create";
 import { markPaid, markShipped } from "@/lib/orders/transitions";
-import { createCourier, seedDefaultCouriers, setCourierActive, takeParcel, releaseParcel, warnStaleParcels, autoAssignFacr, WARN_EVERY_MS } from "@/lib/orders/courier";
+import { createCourier, handToCarrier, parcelsAtDistillery, seedDefaultCouriers, setCourierActive, takeParcel, releaseParcel, warnStaleParcels, autoAssignFacr, WARN_EVERY_MS } from "@/lib/orders/courier";
 import { issueOrder } from "@/lib/orders/handover";
 import { generateTotpSecret, hashPassword, login, getAdminSession, getStaffSession } from "@/lib/auth";
 import { sentMailLog } from "@/lib/mail/transport";
-import { checkout, resetDb } from "./helpers";
+import { bottlesCheckout, checkout, resetDb } from "./helpers";
 
 const admin = { source: "admin" as const, actor: "Admin", ip: "127.0.0.1" };
 
@@ -161,5 +161,44 @@ describe("Přihlášení kurýra", () => {
     expect(await getStaffSession()).not.toBeNull();
     await setCourierActive(c.id, false, admin);
     expect(await getStaffSession()).toBeNull();
+  });
+});
+
+describe("Zásilky Zásilkovny v kurýrním pohledu", () => {
+  beforeEach(async () => {
+    await resetDb();
+    sentMailLog.length = 0;
+  });
+
+  async function readyPacketa() {
+    const order = await createOrder(bottlesCheckout([{ slug: "viktor", quantity: 2 }]), null);
+    await markPaid(order.id, admin);
+    await markShipped(order.id, { carrier: "Zásilkovna", trackingNumber: "Z123" }, admin);
+    return get(order.id);
+  }
+
+  it("balík Zásilkovny jde automaticky Natálii, je v přehledu a po odvezení z něj zmizí", async () => {
+    const [nat] = await seedDefaultCouriers(admin);
+    const o = await readyPacketa();
+    expect(o.courierId).toBe(nat.id);
+    expect((await parcelsAtDistillery()).map((p) => p.id)).toContain(o.id);
+    await handToCarrier(o.id, nat.id, { source: "courier", actor: "Natálie" });
+    expect((await get(o.id)).handedToCarrierAt).not.toBeNull();
+    expect((await parcelsAtDistillery()).map((p) => p.id)).not.toContain(o.id);
+    await expect(handToCarrier(o.id, nat.id, admin)).rejects.toThrow();
+  });
+
+  it("zákazník Zásilkovny dostane e-mail „na cestě“ jako dřív, PIN u Zásilkovny není", async () => {
+    await seedDefaultCouriers(admin);
+    const o = await readyPacketa();
+    expect(o.handoverPin).toBeNull();
+    expect(sentMailLog.some((m) => m.to === "jan@example.com" && /odeslána/.test(m.subject))).toBe(true);
+  });
+
+  it("balík Zásilkovny bez kurýra po 2 dnech spustí varování", async () => {
+    const o = await readyPacketa();
+    await backdate(o.id, 60);
+    expect(await warnStaleParcels()).toBe(1);
+    expect(sentMailLog.find((m) => m.to === "info@belehrad76.cz")?.text).toContain("Zásilkovna");
   });
 });

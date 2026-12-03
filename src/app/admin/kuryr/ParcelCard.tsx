@@ -3,12 +3,15 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { DELIVERY_STYLE } from "@/lib/delivery-style";
-import { issueAction, refusePinAction, releaseAction, takeAction, verifyPinAction, type KuryrResult } from "./actions";
+import { handToCarrierAction, issueAction, refusePinAction, releaseAction, takeAction, verifyPinAction, type KuryrResult } from "./actions";
 
 export type Parcel = {
   id: number;
   number: string;
-  kind: "PICKUP" | "SHIPPING";
+  kind: "PICKUP" | "SHIPPING" | "PACKETA";
+  barcodes: string[];
+  dropoff: string | null;
+  packeta: boolean;
   customer: string;
   phone: string;
   address: string | null;
@@ -72,7 +75,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
   return (
     <article className="border-2 bg-panel p-4" style={{ borderColor: style.hex }}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-2xl font-extrabold" style={{ color: style.hex === "#1d4ed8" ? "#93b4ff" : "#86efac" }}>
+        <p className="text-2xl font-extrabold" style={{ color: p.kind === "PICKUP" ? "#93b4ff" : p.kind === "PACKETA" ? "#fca5a5" : "#86efac" }}>
           {style.mark} {style.word}
         </p>
         <p className="text-right text-xl font-bold">č. {p.number}</p>
@@ -84,6 +87,13 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
         </a>
       </p>
       {p.address && <p className="text-base text-muted">{p.address}</p>}
+      {p.packeta && (
+        <p className="mt-1 text-base">
+          <strong>Doručit na: Zásilkovna</strong>
+          {p.dropoff ? ` – ${p.dropoff}` : ""}
+          {p.barcodes.length > 0 && <span className="block text-sm text-muted">Zásilky: {p.barcodes.join(", ")}</span>}
+        </p>
+      )}
       <ul className="mt-3 space-y-1">
         {p.items.map((it, i) => (
           <li key={i} className="text-base">
@@ -136,7 +146,11 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
           </div>
         )}
 
-        {!open ? (
+        {p.packeta ? (
+          <button className={`${btn} border border-ok/60 text-cream hover:bg-ok/20`} disabled={pending} onClick={() => run(() => handToCarrierAction(p.id), undefined, true)}>
+            {pending ? "Pracuji…" : "Odvezeno na Zásilkovnu"}
+          </button>
+        ) : !open ? (
           <button className={`${btn} border border-ok/60 text-cream hover:bg-ok/20`} disabled={p.locked || !p.hasPin} onClick={() => setOpen(true)}>
             {p.hasPin ? "Předat zákazníkovi (PIN)" : "Chybí PIN – řeší administrátor"}
           </button>

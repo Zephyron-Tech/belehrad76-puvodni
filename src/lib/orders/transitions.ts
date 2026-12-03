@@ -133,9 +133,9 @@ export async function markShipped(
     if (order.deliveryMethod === "SHIPPING" && !carrier) throw new TransitionError("Vyplňte dopravce.");
     if (order.deliveryMethod === "PACKETA") carrier ??= "Zásilkovna";
 
-    // Zásilka na FAČR jde automaticky kurýrovi s „autoFacr“ (Natálie), pokud takový je
+    // Zásilka na FAČR / Zásilkovnu jde automaticky kurýrovi s „autoFacr“ (Natálie), pokud takový je
     const facrCourier =
-      order.deliveryMethod === "PICKUP" && !order.courierId
+      (order.deliveryMethod === "PICKUP" || order.deliveryMethod === "PACKETA") && !order.courierId
         ? await tx.adminUser.findFirst({ where: { role: "COURIER", active: true, autoFacr: true }, select: { id: true } })
         : null;
 

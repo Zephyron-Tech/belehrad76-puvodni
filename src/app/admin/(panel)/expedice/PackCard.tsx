@@ -55,9 +55,9 @@ export function ActorInput() {
 }
 
 const STEPS: Record<PackCardOrder["delivery"], string[]> = {
-  PACKETA: ["Zkontrolovat", "Zásilka", "Štítek", "Předat"],
-  SHIPPING: ["Zkontrolovat", "Štítek", "Nalepit", "Kurýrovi"],
-  PICKUP: ["Zkontrolovat", "Štítek", "Nalepit", "K převzetí"],
+  PACKETA: ["Zkontrolovat", "Zásilka", "Štítek", "Na palírně"],
+  SHIPPING: ["Zkontrolovat", "Štítek", "Nalepit", "Na palírně"],
+  PICKUP: ["Zkontrolovat", "Štítek", "Nalepit", "Na palírně"],
 };
 const stepIndex = (o: PackCardOrder) => {
   switch (o.status) {
@@ -75,14 +75,14 @@ const stepIndex = (o: PackCardOrder) => {
 };
 
 const HAND_LABEL: Record<PackCardOrder["delivery"], string> = {
-  PACKETA: "Předáno dopravci",
-  SHIPPING: "Předáno kurýrovi",
-  PICKUP: "Připraveno k převzetí",
+  PACKETA: "Připraveno na palírně",
+  SHIPPING: "Připraveno na palírně",
+  PICKUP: "Připraveno na palírně",
 };
 const HAND_CONFIRM: Record<PackCardOrder["delivery"], string> = {
-  PACKETA: "Zákazníkovi odejde e-mail, že balík je na cestě. Opravdu je balík předaný?",
-  SHIPPING: "Zákazníkovi odejde e-mail s PINem, že balík je na cestě. Kurýr ho při předání proti PINu vydá. Opravdu je předaný kurýrovi?",
-  PICKUP: "Zákazníkovi odejde e-mail s PINem, že si balík může převzít. Opravdu je připravený?",
+  PACKETA: "Balík přejde do přehledu kurýrů, který ho odveze na Zásilkovnu. Zákazníkovi odejde e-mail, že balík je na cestě. Opravdu je balík připravený?",
+  SHIPPING: "Zásilka přejde do přehledu kurýrů. Zákazník dostane e-mail s PINem a lhůtou až ve chvíli, kdy ji převezme kurýr. Opravdu je připravená?",
+  PICKUP: "Zásilka přejde do přehledu kurýrů (FAČR). Zákazník dostane e-mail s PINem a lhůtou až ve chvíli, kdy ji převezme kurýr. Opravdu je připravená?",
 };
 
 const bigBtn =

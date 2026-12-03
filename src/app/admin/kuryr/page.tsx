@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime, formatDuration, formatZip } from "@/lib/format";
-import { autoAssignFacr, listCouriers, parcelsAtDistillery, STALE_AFTER_MS } from "@/lib/orders/courier";
+import { autoAssignFacr, listCouriers, packetaDropoff, parcelsAtDistillery, STALE_AFTER_MS } from "@/lib/orders/courier";
 import { maybeExpireStaleOrders } from "@/lib/orders/expire";
 import { ParcelCard, type Parcel } from "./ParcelCard";
 
@@ -10,13 +10,15 @@ export default async function KuryrPage() {
   const me = await requireStaff();
   maybeExpireStaleOrders();
   await autoAssignFacr();
-  const [orders, couriers] = await Promise.all([parcelsAtDistillery(), listCouriers()]);
+  const [orders, couriers, dropoff] = await Promise.all([parcelsAtDistillery(), listCouriers(), packetaDropoff()]);
   const now = Date.now();
 
   const parcels: Parcel[] = orders.map((o) => ({
     id: o.id,
     number: o.number,
-    kind: o.deliveryMethod === "PICKUP" ? "PICKUP" : "SHIPPING",
+    kind: o.deliveryMethod === "PICKUP" ? "PICKUP" : o.deliveryMethod === "PACKETA" ? "PACKETA" : "SHIPPING",
+    barcodes: o.packetaBarcodes,
+    dropoff: o.deliveryMethod === "PACKETA" ? dropoff : null,
     customer: `${o.firstName} ${o.lastName}`,
     phone: o.phone,
     address: o.deliveryMethod === "SHIPPING" ? [o.street, [formatZip(o.zip), o.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : null,
@@ -29,6 +31,7 @@ export default async function KuryrPage() {
     locked: !!o.handoverLockedAt,
     refused: !!o.handoverRefusedAt,
     hasPin: !!o.handoverPin,
+    packeta: o.deliveryMethod === "PACKETA",
   }));
 
   const mine = parcels.filter((p) => p.courierId === me.userId);
@@ -53,9 +56,9 @@ export default async function KuryrPage() {
   return (
     <div>
       <h1 className="font-serif text-3xl font-bold text-gold">Zásilky v palírně</h1>
-      <p className="mt-1 text-sm text-muted">Zásilky pro FAČR a rozvoz kurýrem, které čekají na vyzvednutí. Vezměte si ty, které vezete („Rozvážím já“).</p>
+      <p className="mt-1 text-sm text-muted">Zásilky připravené na palírně: FAČR, rozvoz kurýrem a balíky na Zásilkovnu. Vezměte si ty, které vezete („Rozvážím já“).</p>
+      {section("Nepřiřazené", free, "Nikdo si je zatím nevzal.")}
       {isCourier ? section("Moje zásilky", mine) : null}
-      {section("Bez kurýra", free, "Nikdo si je zatím nevzal.")}
       {isCourier ? section("U ostatních kurýrů", others) : section("S kurýrem", [...mine, ...others])}
     </div>
   );

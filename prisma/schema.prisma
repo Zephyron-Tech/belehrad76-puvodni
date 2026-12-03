@@ -173,6 +173,8 @@ model Order {
   courierAssignedAt DateTime?
   /// Kdy odešlo poslední varování, že zásilka čeká v palírně bez kurýra
   staleWarnedAt     DateTime?
+  /// Zásilka Zásilkovny: kurýr ji odvezl na Zásilkovnu (podací místo) – tím z kurýrního pohledu mizí
+  handedToCarrierAt DateTime?
 
   // Platba převodem s ověřováním e-mailem (SPECIFIKACE 5b)
   /// Jednorázový token odkazů v posledním ověřovacím e-mailu (Zaplaceno / Nezaplaceno) – bez přihlášení;

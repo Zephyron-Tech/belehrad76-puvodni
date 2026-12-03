@@ -22,8 +22,10 @@ export const STALE_AFTER_MS = 2 * 24 * 3_600_000;
 export const WARN_EVERY_MS = 8 * 3_600_000;
 export const DEFAULT_WARNING_EMAIL = "info@belehrad76.cz";
 
-/** Zásilky určené k vození kurýrem (ne Zásilkovna) */
-export const COURIER_DELIVERIES = ["PICKUP", "SHIPPING"] as const;
+/** Zásilky, které vozí kurýr: FAČR, rozvoz kurýrem a odvoz balíků na Zásilkovnu (podací místo) */
+export const COURIER_DELIVERIES = ["PICKUP", "SHIPPING", "PACKETA"] as const;
+/** Na FAČR a na Zásilkovnu se kurýr přiřazuje automaticky (Natálie) */
+const AUTO_DELIVERIES = ["PICKUP", "PACKETA"] as const;
 
 export const DEFAULT_COURIERS = [
   { name: "Natálie", login: "natalie", autoFacr: true },
@@ -129,7 +131,13 @@ async function notifyAssigned(orderId: number) {
 
 // ---------- zásilky v palírně ----------
 
-export const parcelWhere = { status: "SHIPPED" as const, deliveryMethod: { in: [...COURIER_DELIVERIES] }, anonymizedAt: null };
+export const parcelWhere = {
+  status: "SHIPPED" as const,
+  deliveryMethod: { in: [...COURIER_DELIVERIES] },
+  anonymizedAt: null,
+  // balík Zásilkovny zmizí, jakmile ho kurýr odveze na Zásilkovnu
+  handedToCarrierAt: null,
+};
 
 /** Zásilky čekající v palírně (nevydané), nejstarší první. */
 export async function parcelsAtDistillery() {
@@ -140,11 +148,11 @@ export async function parcelsAtDistillery() {
   });
 }
 
-/** Zásilky na FAČR bez kurýra přiřadí kurýrovi s „autoFacr“ (Natálie). Bezpečné volat opakovaně. Vrací počet přiřazených. */
+/** Zásilky na FAČR a Zásilkovnu bez kurýra přiřadí kurýrovi s „autoFacr“ (Natálie). Bezpečné volat opakovaně. Vrací počet přiřazených. */
 export async function autoAssignFacr(): Promise<number> {
   const courier = await prisma.adminUser.findFirst({ where: { role: "COURIER", active: true, autoFacr: true }, select: { id: true } });
   if (!courier) return 0;
-  const waiting = await prisma.order.findMany({ where: { ...parcelWhere, deliveryMethod: "PICKUP", courierId: null }, select: { id: true } });
+  const waiting = await prisma.order.findMany({ where: { ...parcelWhere, deliveryMethod: { in: [...AUTO_DELIVERIES] }, courierId: null }, select: { id: true } });
   let assigned = 0;
   for (const { id } of waiting) {
     const res = await prisma.order.updateMany({ where: { id, courierId: null, status: "SHIPPED" }, data: { courierId: courier.id, courierAssignedAt: new Date() } });
@@ -167,6 +175,22 @@ export async function takeParcel(orderId: number, courierId: number, ctx: Action
   if (res.count !== 1) throw new CourierError("Zásilka už není v palírně k vyzvednutí (možná už byla vydána).");
   await audit({ action: "courier_assigned", orderId, detail: courier.displayName }, ctx);
   await notifyAssigned(orderId);
+}
+
+/** Kurýr odvezl balík na Zásilkovnu (podací místo). Jen u zásilek Zásilkovny; podruhé už nic nezmění. */
+export async function handToCarrier(orderId: number, courierId: number | null, ctx: ActionContext) {
+  const res = await prisma.order.updateMany({
+    where: { id: orderId, ...parcelWhere, deliveryMethod: "PACKETA" },
+    data: { handedToCarrierAt: new Date(), ...(courierId ? { courierId, courierAssignedAt: new Date() } : {}) },
+  });
+  if (res.count !== 1) throw new CourierError("Tuhle zásilku už není potřeba odvézt na Zásilkovnu.");
+  await audit({ action: "courier_handed_to_carrier", orderId }, ctx);
+}
+
+/** Adresa, kam kurýr odváží balíky Zásilkovny (Setting courier.packeta_dropoff; prázdné = jen „Zásilkovna“). */
+export async function packetaDropoff(): Promise<string> {
+  const row = await prisma.setting.findUnique({ where: { key: "courier.packeta_dropoff" } });
+  return row?.value?.trim() ?? "";
 }
 
 export async function releaseParcel(orderId: number, ctx: ActionContext) {
@@ -212,7 +236,7 @@ export async function warnStaleParcels(now = new Date()): Promise<number> {
   if (claimed.length === 0) return 0;
 
   const days = (d: Date | null) => Math.floor((now.getTime() - (d?.getTime() ?? now.getTime())) / 86_400_000);
-  const kind = (m: string) => (m === "PICKUP" ? "FAČR" : "kurýr");
+  const kind = (m: string) => (m === "PICKUP" ? "FAČR" : m === "PACKETA" ? "Zásilkovna" : "kurýr");
   const lines = claimed.map((o) => `č. ${o.number} – ${kind(o.deliveryMethod)}, v palírně ${days(o.shippedAt)} dní, ${o.firstName} ${o.lastName}`);
   const subject = claimed.length === 1 ? `Zásilka ${claimed[0].number} je v palírně déle než 2 dny a nemá kurýra` : `${claimed.length} zásilek je v palírně déle než 2 dny bez kurýra`;
   const link = `${env.appUrl}/admin/kuryr`;
