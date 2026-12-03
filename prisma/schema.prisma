@@ -239,6 +239,7 @@ model Order {
   items    OrderItem[]
   payments Payment[]
   audit    AuditLog[]
+  mails    MailLog[]
 
   @@index([status, createdAt])
   @@index([reservedUntil])
@@ -346,4 +347,23 @@ model AdminSession {
   createdAt  DateTime  @default(now())
   lastSeenAt DateTime  @default(now())
   expiresAt  DateTime
+}
+
+/// Protokol odeslaných e-mailů (čitelný text včetně PINu) – jen pro administrátora; text se po 90 dnech a při anonymizaci maže.
+model MailLog {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  orderId   Int?
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  to        String
+  cc        String?
+  subject   String
+  /// Prostý text e-mailu; po uplynutí lhůty nebo anonymizaci null
+  body      String?
+  /// SENT = odesláno, DROPPED = zahozeno pojistkou MAIL_ALLOW_ONLY, SKIPPED = odesílání vypnuté, FAILED = chyba odeslání
+  status    String
+  error     String?
+
+  @@index([orderId, createdAt])
+  @@index([createdAt])
 }

@@ -9,6 +9,7 @@ import { StatusActions, NoteForm, AnonymizeForm, PacketaForm, TransferVerifyForm
 import { env } from "@/lib/env";
 import { packetDraft } from "@/lib/packeta";
 import { requireAdmin } from "@/lib/auth";
+import { ACTION_LABEL, SOURCE_LABEL } from "@/lib/audit-labels";
 import { editBlockedReason } from "@/lib/orders/edit";
 import { orderBalanceCzk } from "@/lib/orders/payments";
 import { shippingOptions } from "@/lib/shipping";
@@ -16,38 +17,6 @@ import { shippingRates } from "@/lib/catalog";
 import { BalancePanel, EditOrderForm } from "./EditOrder";
 
 export const metadata = { title: "Detail objednávky" };
-
-const ACTION_LABEL: Record<string, string> = {
-  order_created: "Objednávka vytvořena",
-  status_change: "Změna stavu",
-  internal_note: "Interní poznámka upravena",
-  anonymize: "Osobní údaje anonymizovány",
-  payment_refunded: "Platba vrácena (GoPay)",
-  duplicate_payment: "⚠ Druhá platba stejné objednávky (GoPay) – vrátit",
-  packeta_created: "Zásilka založena v Zásilkovně",
-  payment_claimed: "Zákazník: „Zaplatil jsem“ – ověřovateli odešel ověřovací e-mail",
-  verify_manual: "Platba převodem: nezaplaceno – vyřeší admin",
-  payment_reminder: "Upomínka platby odeslána zákazníkovi",
-  handover_pin_issued: "Vystaven nový PIN pro převzetí (odeslán e-mailem)",
-  handover_locked: "⚠ Výdej zamčen po špatných PINech",
-  handover_unlocked: "Výdej odemčen administrací",
-  handover_refused: "Výdej odmítnut (nevydáno)",
-  order_edited: "Objednávka upravena",
-  supplement_created: "Založen doplatek (GoPay)",
-  supplement_paid: "Doplatek zaplacen",
-  overpayment_refunded: "Přeplatek vrácen zákazníkovi (GoPay)",
-  payment_refund_partial: "⚠ Přeplatek vrácen jen částečně",
-  balance_settled: "Rozdíl vyrovnán ručně",
-  gopay_switched_to_transfer: "Nezaplaceno v bráně – převedeno na platbu převodem / QR",
-};
-const SOURCE_LABEL: Record<string, string> = {
-  system: "systém",
-  gopay: "GoPay",
-  admin: "administrace",
-  customer: "zákazník",
-  verifier: "ověřovací e-mail",
-  handover: "výdejní stránka",
-};
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   // Ověření v každé stránce, ne jen v layoutu: layout a stránka se vykreslují souběžně,

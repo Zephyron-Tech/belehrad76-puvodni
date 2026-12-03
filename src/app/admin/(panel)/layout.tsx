@@ -25,6 +25,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
               <Link href="/admin" className="text-cream hover:text-gold-light">
                 Objednávky
               </Link>
+              <Link href="/admin/protokol" className="text-cream hover:text-gold-light">
+                Protokol
+              </Link>
               <Link href="/admin/exporty" className="text-cream hover:text-gold-light">
                 Exporty
               </Link>

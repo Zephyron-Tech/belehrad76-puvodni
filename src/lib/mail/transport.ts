@@ -3,6 +3,7 @@ import path from "node:path";
 import nodemailer from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import { env } from "../env";
+import { prisma } from "../db";
 
 export type OutgoingMail = {
   to: string;
@@ -13,6 +14,8 @@ export type OutgoingMail = {
   replyTo?: string;
   /** Kopie (víc adres oddělených čárkou) */
   cc?: string;
+  /** Objednávka, ke které e-mail patří (pro protokol v administraci) */
+  orderId?: number;
 };
 
 /** Poslední odeslané e-maily (pro testy a ladění). */
@@ -53,24 +56,54 @@ function applyAllowList(mail: OutgoingMail): OutgoingMail | null {
   return { ...mail, to: to.length ? to.join(", ") : cc.join(", "), cc: to.length ? cc.join(", ") : "" };
 }
 
+/** Zápis do protokolu e-mailů. Nikdy nesmí shodit odesílání. */
+async function logMail(mail: OutgoingMail, status: "SENT" | "DROPPED" | "SKIPPED" | "FAILED", error?: unknown) {
+  try {
+    await prisma.mailLog.create({
+      data: {
+        orderId: mail.orderId ?? null,
+        to: mail.to.slice(0, 500),
+        cc: mail.cc?.slice(0, 500) || null,
+        subject: mail.subject.slice(0, 500),
+        body: mail.text.slice(0, 20_000),
+        status,
+        error: error ? String(error instanceof Error ? error.message : error).slice(0, 500) : null,
+      },
+    });
+  } catch (err) {
+    console.error("[mail] zápis do protokolu selhal", err);
+  }
+}
+
 export async function sendMail(original: OutgoingMail) {
   const mail = applyAllowList(original);
-  if (!mail) return;
+  if (!mail) {
+    await logMail(original, "DROPPED");
+    return;
+  }
   // Vypnuté odesílání (SENDING_EMAILS=false): e-mail se jen zaloguje, nikam neodejde
   if (!env.sendingEmails) {
+    await logMail(mail, "SKIPPED");
     console.log(`[mail] (SENDING_EMAILS=false, neodesláno) ${mail.subject} → ${mail.to}${mail.cc ? ` (kopie ${mail.cc})` : ""}`);
     return;
   }
-  const info = await getTransporter().sendMail({
-    from: env.mailFrom,
-    to: mail.to,
-    cc: mail.cc || undefined,
-    replyTo: mail.replyTo,
-    subject: mail.subject,
-    html: mail.html,
-    text: mail.text,
-    attachments: mail.attachments,
-  });
+  let info;
+  try {
+    info = await getTransporter().sendMail({
+      from: env.mailFrom,
+      to: mail.to,
+      cc: mail.cc || undefined,
+      replyTo: mail.replyTo,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      attachments: mail.attachments,
+    });
+  } catch (err) {
+    await logMail(mail, "FAILED", err);
+    throw err;
+  }
+  await logMail(mail, "SENT");
 
   sentMailLog.push({
     to: mail.to,
