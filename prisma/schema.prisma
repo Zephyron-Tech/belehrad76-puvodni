@@ -41,6 +41,8 @@ enum AdminRole {
   ADMIN
   /// Skladník – zatím se nevynucuje (viz isWarehouse v lib/auth)
   WAREHOUSE
+  /// Kurýr – vidí jen kurýrní přehled /admin/kuryr, přihlášení bez 2FA, dlouhá session
+  COURIER
 }
 
 enum PaymentMethod {
@@ -165,19 +167,30 @@ model Order {
   /// Obsluha zvolila „Nevydat“ (např. zákazník nemá 18 let)
   handoverRefusedAt      DateTime?
 
+  // Kurýrní přehled: kdo zásilku vozí (jen evidence, nic se nevaliduje)
+  courierId         Int?
+  courier           AdminUser? @relation("OrderCourier", fields: [courierId], references: [id], onDelete: SetNull)
+  courierAssignedAt DateTime?
+  /// Kdy odešlo poslední varování, že zásilka čeká v palírně bez kurýra
+  staleWarnedAt     DateTime?
+  /// Zásilka Zásilkovny: kurýr ji odvezl na Zásilkovnu (podací místo) – tím z kurýrního pohledu mizí
+  handedToCarrierAt DateTime?
+  /// Kurýr potvrdil, že zásilku fyzicky vyzvedl v palírně – teprve tehdy odejde zákazníkovi e-mail
+  courierPickedUpAt DateTime?
+
   // Platba převodem s ověřováním e-mailem (SPECIFIKACE 5b)
   /// Jednorázový token odkazů v posledním ověřovacím e-mailu (Zaplaceno / Nezaplaceno) – bez přihlášení;
   /// nový e-mail vydá nový token, první rozhodnutí ho spotřebuje (null)
-  verifyToken       String?              @unique
-  verifyState       TransferVerifyState?
+  verifyToken      String?              @unique
+  verifyState      TransferVerifyState?
   /// Kdy odešel poslední ověřovací e-mail (další za 24 h, dokud ověřovatel nerozhodne)
-  verifyMailSentAt  DateTime?
+  verifyMailSentAt DateTime?
   /// Zákazník klikl „Zaplaceno“ – ověřovateli hned odejde ověřovací e-mail (rychlejší ověření)
-  paymentClaimedAt  DateTime?
-  reminderSentAt    DateTime?
-  reminderCount     Int                  @default(0)
+  paymentClaimedAt DateTime?
+  reminderSentAt   DateTime?
+  reminderCount    Int                  @default(0)
   /// Kdy se naposledy změnil stav objednávky nebo stav ověření („jak dlouho je v posledním stavu“)
-  stateChangedAt    DateTime             @default(now())
+  stateChangedAt   DateTime             @default(now())
 
   // Fakturační údaje (volitelné)
   companyName String?
@@ -203,6 +216,10 @@ model Order {
   reservedUntil DateTime?
 
   paidAt                    DateTime?
+  /// Kolik zákazník skutečně zaplatil (Kč). Po úpravě objednávky z něj plyne doplatek / vratka (totalCzk − paidCzk).
+  paidCzk                   Int?
+  /// Kdy admin naposledy upravil obsah objednávky
+  editedAt                  DateTime?
   paymentConfirmationSentAt DateTime?
   ownerNotifiedAt           DateTime?
   /// Událost Purchase odeslaná do Meta Conversions API
@@ -222,6 +239,7 @@ model Order {
   items    OrderItem[]
   payments Payment[]
   audit    AuditLog[]
+  mails    MailLog[]
 
   @@index([status, createdAt])
   @@index([reservedUntil])
@@ -230,14 +248,14 @@ model Order {
 
 /// Pokusy o výdej na výdejní stránce (bez zadaných PINů)
 model HandoverAttempt {
-  id        Int      @id @default(autoincrement())
-  createdAt DateTime @default(now())
-  orderId   Int?
+  id          Int      @id @default(autoincrement())
+  createdAt   DateTime @default(now())
+  orderId     Int?
   /// Zadané číslo objednávky (zkrácené), i když neexistuje
   numberTried String
-  ip        String?
+  ip          String?
   /// ok, wrong_pin, locked, unknown_order, issued, refused
-  result    String
+  result      String
 
   @@index([createdAt])
   @@index([orderId])
@@ -259,16 +277,22 @@ model OrderItem {
 
 /// Platby v GoPay (jedna objednávka může mít víc pokusů o platbu)
 model Payment {
-  id        Int      @id @default(autoincrement())
-  orderId   Int
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id          Int       @id @default(autoincrement())
+  orderId     Int
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   /// ID platby v GoPay
-  gopayId   String   @unique
-  state     String
-  amountCzk Int
-  gwUrl     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  gopayId     String    @unique
+  state       String
+  amountCzk   Int
+  /// ORDER = platba objednávky, SUPPLEMENT = doplatek po úpravě objednávky
+  kind        String    @default("ORDER")
+  /// Kolik z platby už bylo vráceno (Kč)
+  refundedCzk Int       @default(0)
+  /// Doplatek: kdy byl započítán do zaplacené částky objednávky (jednou)
+  appliedAt   DateTime?
+  gwUrl       String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 /// Záznam změn bez osobních údajů (kdy, odkud, co).
@@ -302,10 +326,17 @@ model AdminUser {
   lockedUntil    DateTime?
   lastLoginAt    DateTime?
   role           AdminRole @default(ADMIN)
+  /// Jméno kurýra v přehledu
+  displayName    String?
+  /// Vypnutý kurýr se nemůže přihlásit ani se mu nepřiřazují zásilky
+  active         Boolean   @default(true)
+  /// Zásilky na FAČR se automaticky přiřazují tomuto kurýrovi
+  autoFacr       Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  sessions AdminSession[]
+  sessions      AdminSession[]
+  courierOrders Order[]        @relation("OrderCourier")
 }
 
 model AdminSession {
@@ -316,4 +347,23 @@ model AdminSession {
   createdAt  DateTime  @default(now())
   lastSeenAt DateTime  @default(now())
   expiresAt  DateTime
+}
+
+/// Protokol odeslaných e-mailů (čitelný text včetně PINu) – jen pro administrátora; text se po 90 dnech a při anonymizaci maže.
+model MailLog {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  orderId   Int?
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  to        String
+  cc        String?
+  subject   String
+  /// Prostý text e-mailu; po uplynutí lhůty nebo anonymizaci null
+  body      String?
+  /// SENT = odesláno, DROPPED = zahozeno pojistkou MAIL_ALLOW_ONLY, SKIPPED = odesílání vypnuté, FAILED = chyba odeslání
+  status    String
+  error     String?
+
+  @@index([orderId, createdAt])
+  @@index([createdAt])
 }

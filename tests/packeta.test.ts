@@ -125,3 +125,22 @@ describe("Zásilkovna – zakládání zásilek přes API", () => {
     expect(tagValue(requests[0], "format")).toBe("A6 on A4");
   });
 });
+
+describe("Figurína Zásilkovny (PACKETA_MODE=mock)", () => {
+  it("bez API hesla založí falešnou zásilku a vrátí zkušební štítek, nevolá síť", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.PACKETA_MODE = "mock";
+    try {
+      const { createPacket, labelsPdf } = await import("@/lib/packeta");
+      const p = await createPacket({ number: "1", name: "A", surname: "B", email: "a@example.com", phone: "+420777000000", addressId: "1", value: 1, weight: 1, adultContent: true });
+      expect(p.barcode).toBe(`Z${p.id}`);
+      const pdf = await labelsPdf([p.id], "A6 on A4");
+      expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.PACKETA_MODE;
+      vi.unstubAllGlobals();
+    }
+  });
+});

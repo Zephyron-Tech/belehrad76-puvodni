@@ -7,39 +7,46 @@ import { packetDraft } from "@/lib/packeta";
 import { getSettings } from "@/lib/settings";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
+import { DELIVERY_STYLE, type PackDelivery } from "@/lib/delivery-style";
 import { PackCard, ActorInput, type PackCardOrder } from "./PackCard";
 
 export const metadata = { title: "Expedice" };
 export const dynamic = "force-dynamic";
 
-export default async function ExpedicePage() {
+export default async function ExpedicePage({ searchParams }: { searchParams: Promise<{ doprava?: string }> }) {
   await requireAdmin();
+  const filter = (await searchParams).doprava;
+  const only = filter === "PACKETA" || filter === "PICKUP" || filter === "SHIPPING" ? (filter as PackDelivery) : null;
   maybeExpireStaleOrders();
   const settings = await getSettings();
 
   const [queue, sent] = await Promise.all([
     prisma.order.findMany({
-      where: { status: "PAID", deliveryMethod: { in: ["PACKETA", "SHIPPING"] }, anonymizedAt: null },
+      where: { status: "PAID", deliveryMethod: { in: ["PACKETA", "SHIPPING", "PICKUP"] }, anonymizedAt: null },
       include: { items: true },
       orderBy: { paidAt: "asc" },
     }),
     prisma.order.findMany({
-      where: { status: "SHIPPED", shippedAt: { gte: new Date(Date.now() - 7 * 24 * 3_600_000) }, deliveryMethod: { in: ["PACKETA", "SHIPPING"] } },
+      where: { status: "SHIPPED", shippedAt: { gte: new Date(Date.now() - 7 * 24 * 3_600_000) }, deliveryMethod: { in: ["PACKETA", "SHIPPING", "PICKUP"] } },
       select: { id: true, number: true, firstName: true, lastName: true, shippedAt: true, deliveryMethod: true, packetaBarcodes: true, trackingNumber: true },
       orderBy: { shippedAt: "desc" },
       take: 30,
     }),
   ]);
 
-  const cards: PackCardOrder[] = queue.map((o) => ({
+  const count = (d: PackDelivery) => queue.filter((o) => o.deliveryMethod === d).length;
+  const cards: PackCardOrder[] = queue.filter((o) => !only || o.deliveryMethod === only).map((o) => ({
     id: o.id,
     number: o.number,
     customer: `${o.firstName} ${o.lastName}`,
-    delivery: o.deliveryMethod as "PACKETA" | "SHIPPING",
+    delivery: o.deliveryMethod as "PACKETA" | "SHIPPING" | "PICKUP",
+    phone: o.phone,
     destination:
       o.deliveryMethod === "PACKETA"
         ? [o.packetaPointName, o.packetaPointAddress].filter(Boolean).join(", ")
-        : [o.street, `${o.zip ?? ""} ${o.city ?? ""}`.trim()].filter(Boolean).join(", "),
+        : o.deliveryMethod === "PICKUP"
+          ? `Osobní převzetí – ${settings.str("pickup.address")}`
+          : [o.street, `${o.zip ?? ""} ${o.city ?? ""}`.trim()].filter(Boolean).join(", "),
     items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, type: i.type })),
     note: o.note,
     status: effectivePackStatus(o),
@@ -61,17 +68,37 @@ export default async function ExpedicePage() {
         <ActorInput />
       </div>
 
-      {!env.packetaApiPassword && (
+      {env.packetaApiMock && (
+        <p className="mt-4 border border-warn/60 p-3 text-sm text-warn">
+          Zásilkovna je jen figurína (PACKETA_MODE=mock): zásilky dostanou falešné číslo a štítek je zkušební. Nic se neodesílá.
+        </p>
+      )}
+      {!env.packetaReady && (
         <p className="mt-4 border border-warn/60 p-3 text-sm text-warn">
           API Zásilkovny není nastavené (PACKETA_API_PASSWORD) – zásilky půjde založit jen ručně v klientské sekci.
         </p>
       )}
 
-      <p className="mt-6 text-sm text-muted">K odeslání: <strong className="text-cream">{cards.length}</strong></p>
+      <nav aria-label="Filtr způsobu doručení" className="mt-6 flex flex-wrap gap-2">
+        <Link href="/admin/expedice" className={`border-2 px-4 py-3 text-lg font-bold ${!only ? "border-gold text-gold-light" : "border-line text-muted"}`}>
+          VŠE ({queue.length})
+        </Link>
+        {(["PACKETA", "PICKUP", "SHIPPING"] as const).map((d) => (
+          <Link
+            key={d}
+            href={`/admin/expedice?doprava=${d}`}
+            className="border-2 px-4 py-3 text-lg font-extrabold text-white"
+            style={{ backgroundColor: DELIVERY_STYLE[d].hex, borderColor: only === d ? "#fff" : DELIVERY_STYLE[d].hex, opacity: only && only !== d ? 0.5 : 1 }}
+          >
+            {DELIVERY_STYLE[d].mark} {DELIVERY_STYLE[d].word} ({count(d)})
+          </Link>
+        ))}
+      </nav>
+      <p className="mt-4 text-sm text-muted">Zobrazeno: <strong className="text-cream">{cards.length}</strong></p>
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
         {cards.length === 0 && <p className="border border-line p-8 text-center text-muted lg:col-span-2">Nic k odeslání. 🎉</p>}
         {cards.map((o) => (
-          <PackCard key={`${o.id}-${o.status}`} order={o} apiReady={!!env.packetaApiPassword} />
+          <PackCard key={`${o.id}-${o.status}`} order={o} apiReady={env.packetaReady} />
         ))}
       </div>
 
@@ -87,9 +114,14 @@ export default async function ExpedicePage() {
                 {o.firstName} {o.lastName} <span className="text-muted">· {o.shippedAt ? formatDateTime(o.shippedAt) : ""}</span>
               </span>
               <span className="flex items-center gap-3">
-                <span className="font-mono text-xs text-muted">{o.deliveryMethod === "PACKETA" ? o.packetaBarcodes.join(", ") : o.trackingNumber}</span>
-                {o.deliveryMethod === "PACKETA" && o.packetaBarcodes.length > 0 && (
-                  <a href={`/admin/zasilkovna/stitek/${o.id}`} target="_blank" rel="noreferrer" className="text-gold-light underline underline-offset-2">
+                <span className="font-mono text-xs text-muted">{o.deliveryMethod === "PACKETA" ? o.packetaBarcodes.join(", ") : o.deliveryMethod === "PICKUP" ? "FAČR" : (o.trackingNumber ?? "Kurýr")}</span>
+                {(o.deliveryMethod !== "PACKETA" || o.packetaBarcodes.length > 0) && (
+                  <a
+                    href={o.deliveryMethod === "PACKETA" ? `/admin/zasilkovna/stitek/${o.id}` : `/admin/expedice/stitek/${o.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-gold-light underline underline-offset-2"
+                  >
                     štítek
                   </a>
                 )}

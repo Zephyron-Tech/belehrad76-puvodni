@@ -9,34 +9,14 @@ import { StatusActions, NoteForm, AnonymizeForm, PacketaForm, TransferVerifyForm
 import { env } from "@/lib/env";
 import { packetDraft } from "@/lib/packeta";
 import { requireAdmin } from "@/lib/auth";
+import { ACTION_LABEL, SOURCE_LABEL } from "@/lib/audit-labels";
+import { editBlockedReason } from "@/lib/orders/edit";
+import { orderBalanceCzk } from "@/lib/orders/payments";
+import { shippingOptions } from "@/lib/shipping";
+import { shippingRates } from "@/lib/catalog";
+import { BalancePanel, EditOrderForm } from "./EditOrder";
 
 export const metadata = { title: "Detail objednávky" };
-
-const ACTION_LABEL: Record<string, string> = {
-  order_created: "Objednávka vytvořena",
-  status_change: "Změna stavu",
-  internal_note: "Interní poznámka upravena",
-  anonymize: "Osobní údaje anonymizovány",
-  payment_refunded: "Platba vrácena (GoPay)",
-  duplicate_payment: "⚠ Druhá platba stejné objednávky (GoPay) – vrátit",
-  packeta_created: "Zásilka založena v Zásilkovně",
-  payment_claimed: "Zákazník: „Zaplatil jsem“ – ověřovateli odešel ověřovací e-mail",
-  verify_manual: "Platba převodem: nezaplaceno – vyřeší admin",
-  payment_reminder: "Upomínka platby odeslána zákazníkovi",
-  handover_pin_issued: "Vystaven nový PIN pro převzetí (odeslán e-mailem)",
-  handover_locked: "⚠ Výdej zamčen po špatných PINech",
-  handover_unlocked: "Výdej odemčen administrací",
-  handover_refused: "Výdej odmítnut (nevydáno)",
-  gopay_switched_to_transfer: "Nezaplaceno v bráně – převedeno na platbu převodem / QR",
-};
-const SOURCE_LABEL: Record<string, string> = {
-  system: "systém",
-  gopay: "GoPay",
-  admin: "administrace",
-  customer: "zákazník",
-  verifier: "ověřovací e-mail",
-  handover: "výdejní stránka",
-};
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   // Ověření v každé stránce, ne jen v layoutu: layout a stránka se vykreslují souběžně,
@@ -44,14 +24,21 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   await requireAdmin();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const [order, settings] = await Promise.all([
+  const [order, settings, products] = await Promise.all([
     prisma.order.findUnique({
       where: { id },
       include: { items: true, payments: { orderBy: { createdAt: "desc" } }, audit: { orderBy: { createdAt: "desc" } } },
     }),
     getSettings(),
+    prisma.product.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
   ]);
   if (!order) notFound();
+
+  const balance = orderBalanceCzk(order);
+  const blockedReason = editBlockedReason(order);
+  const boxes = order.items.filter((i) => i.type === "BOX").reduce((n, i) => n + i.quantity, 0);
+  const bottles = order.items.filter((i) => i.type !== "BOX").reduce((n, i) => n + i.quantity, 0);
+  const suggestedShipping = shippingOptions({ boxes, bottles }, shippingRates(settings));
 
   const transitions = ADMIN_TRANSITIONS[order.status];
   const verifyLabel = transferVerifyLabel(order);
@@ -258,9 +245,36 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <PacketaForm
               orderId={order.id}
               canCreate={order.status === "PAID"}
-              apiReady={!!env.packetaApiPassword}
+              apiReady={env.packetaReady}
               barcodes={order.packetaBarcodes}
               draft={packetDraft(order, settings)}
+            />
+          )}
+          {balance !== null && order.paidCzk !== null && (
+            <BalancePanel
+              orderId={order.id}
+              balance={balance}
+              paymentMethod={order.paymentMethod}
+              gopayOn={settings.bool("payment.gopay")}
+              paidCzk={order.paidCzk}
+              totalCzk={order.totalCzk}
+            />
+          )}
+          {!order.anonymizedAt && (
+            <EditOrderForm
+              key={order.editedAt?.toISOString() ?? "0"}
+              order={{
+                orderId: order.id,
+                customer: { firstName: order.firstName, lastName: order.lastName, email: order.email, phone: order.phone },
+                deliveryMethod: order.deliveryMethod,
+                address: { street: order.street ?? "", city: order.city ?? "", zip: formatZip(order.zip) },
+                packetaPoint: { id: order.packetaPointId ?? "", name: order.packetaPointName ?? "", address: order.packetaPointAddress ?? "" },
+                shippingCzk: order.shippingCzk,
+                items: order.items.map((i) => ({ id: i.id, productId: i.productId, name: i.name, quantity: i.quantity, unitPriceCzk: i.unitPriceCzk })),
+                products: products.map((p) => ({ id: p.id, name: p.name, priceCzk: p.priceCzk, limited: p.stock !== null })),
+                suggestedShipping,
+                blockedReason,
+              }}
             />
           )}
           <StatusActions

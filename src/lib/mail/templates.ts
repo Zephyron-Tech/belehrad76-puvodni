@@ -434,6 +434,30 @@ ${button(opts.orderUrl, "Stav objednávky")}`,
   return { subject: title, html, text };
 }
 
+/**
+ * E-mail zákazníkovi ve chvíli, kdy zásilku (FAČR / vlastní kurýr) převzal kurýr: potvrzení lhůty a PIN pro převzetí.
+ * Dřív se zákazníkovi nic neposílá, aby PIN nedostal dřív, než se někdo o zásilku postará.
+ */
+export function courierAssignedMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
+  const pickup = order.deliveryMethod === "PICKUP";
+  const title = `Objednávka ${order.number}: zboží bude doručeno během dvou dnů`;
+  const lead = pickup
+    ? "O vaši objednávku se postaral kurýr. Zboží bude doručeno do místa osobního převzetí během dvou dnů."
+    : "O vaši objednávku se postaral kurýr. Zboží vám bude doručeno během dvou dnů.";
+  const html = layout(
+    settings,
+    title,
+    `${statusBlock("neutral", "Zboží bude doručeno během dvou dnů", `Objednávka č. ${order.number}`)}
+${para(lead, { center: true })}
+${deliveryBlock(order, settings)}
+${pinBlock(order, pickup ? "pickup" : "courier")}
+${button(opts.orderUrl, "Stav objednávky")}`,
+    `Objednávka ${order.number}: zboží bude doručeno během dvou dnů.`,
+  );
+  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM DVOU DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n\nStav objednávky: ${opts.orderUrl}\n`;
+  return { subject: title, html, text };
+}
+
 /** Samostatný e-mail s PINem (doplnění PINu u starší objednávky, nový PIN po ztrátě). */
 export function handoverPinMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
   const pickup = order.deliveryMethod === "PICKUP";
@@ -608,5 +632,37 @@ ${para(`Děkujeme za váš zájem o limitovanou edici Mistři Evropy – Bělehr
     `Objednávka ${order.number} byla zrušena.`,
   );
   const text = `OBJEDNÁVKA ZRUŠENA\nObjednávka č. ${order.number}\n\nVaše objednávka byla zrušena.\n\n${opts.wasPaid ? refund : unpaid}\n\n${itemsText(order)}\n\nDěkujeme za váš zájem o limitovanou edici Mistři Evropy – Bělehrad 1976.${contact ? ` Kontakt: ${contact}` : ""}\n`;
+  return { subject: title, html, text };
+}
+
+/** Objednávku upravil provozovatel (jiné zboží, doprava nebo adresa). `balance`: > 0 doplatek, < 0 přeplatek, 0 / null nic. */
+export function orderEditedMail(
+  order: OrderWithItems,
+  settings: Settings,
+  opts: { orderUrl: string; balance: number | null; payUrl?: string | null },
+) {
+  const title = `Objednávka ${order.number} byla upravena`;
+  const contact = settings.str("contact.email");
+  const balance = opts.balance ?? 0;
+  const balanceText =
+    balance > 0
+      ? `Cena objednávky se zvýšila, zbývá doplatit ${formatCzk(balance)}.${opts.payUrl ? " Doplatit můžete kartou na odkazu níže." : " Platební údaje vám pošleme zvlášť."}`
+      : balance < 0
+        ? `Cena objednávky se snížila. Rozdíl ${formatCzk(-balance)} vám vrátíme stejným způsobem, jakým jste platili.`
+        : "";
+  const html = layout(
+    settings,
+    title,
+    `${statusBlock("neutral", "Objednávka upravena", `Objednávka č. ${order.number}`)}
+${para("Vaši objednávku jsme upravili. Aktuální obsah a cena:", { center: true })}
+${itemsTable(order)}
+${deliveryBlock(order, settings)}
+${balanceText ? notice(esc(balanceText)) : ""}
+${opts.payUrl && balance > 0 ? button(opts.payUrl, "Doplatit objednávku") : ""}
+${button(opts.orderUrl, "Stav objednávky")}
+${para(`Máte-li k úpravě dotaz, napište nám${contact ? ` na <a href="mailto:${esc(contact)}" style="color:${C.gold};text-decoration:none;">${esc(contact)}</a>` : ""}.`, { muted: true })}`,
+    `Objednávka ${order.number} byla upravena.`,
+  );
+  const text = `OBJEDNÁVKA UPRAVENA\nObjednávka č. ${order.number}\n\n${itemsText(order)}\n${balanceText ? `\n${balanceText}\n` : ""}${opts.payUrl && balance > 0 ? `\nDoplatit: ${opts.payUrl}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }

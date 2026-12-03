@@ -2,7 +2,7 @@ import { prisma } from "../db";
 import { env } from "../env";
 import { getSettings, type Settings } from "../settings";
 import { sendMail } from "../mail/transport";
-import { handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
+import { orderEditedMail, courierAssignedMail, handoverPinMail, cancelledMail, orderReceivedMail, ownerPaidMail, paymentConfirmedMail, shippedMail } from "../mail/templates";
 import { legalPagePdf, paymentConfirmationPdf } from "../pdf";
 import { qrPng, transferInstructions } from "../bank";
 import { sendMetaPurchase } from "../meta-capi";
@@ -55,7 +55,7 @@ export async function sendOrderReceived(orderId: number) {
     transfer,
     qrCid: attachments.length > 0 ? "qr-platba" : undefined,
   });
-  await sendMail({ to: order.email, ...mail, attachments, replyTo: customerReplyTo(settings) });
+  await sendMail({ orderId: order.id, to: order.email, ...mail, attachments, replyTo: customerReplyTo(settings) });
 }
 
 /** Po zaplacení: potvrzení s PDF zákazníkovi, upozornění provozovateli, Meta CAPI. */
@@ -71,6 +71,7 @@ export async function sendPaidNotifications(orderId: number, opts: { oversold?: 
     const termsPdf = terms ? await legalPagePdf(terms.title, terms.body, settings) : null;
     const mail = paymentConfirmedMail(order, settings, { orderUrl: orderLink(order.publicToken) });
     await sendMail({
+      orderId: order.id,
       to: order.email,
       ...mail,
       replyTo: customerReplyTo(settings),
@@ -88,7 +89,7 @@ export async function sendPaidNotifications(orderId: number, opts: { oversold?: 
         adminUrl: `${env.appUrl}/admin/objednavky/${order.id}`,
         oversold: !!opts.oversold,
       });
-      await sendMail({ to: ownerEmail, ...mail, replyTo: customerReplyTo(settings) });
+      await sendMail({ orderId: order.id, to: ownerEmail, ...mail, replyTo: customerReplyTo(settings) });
     }).catch((e) => errors.push(e));
   }
 
@@ -109,7 +110,21 @@ export async function sendShippedNotification(orderId: number) {
   const settings = await getSettings();
   await once(orderId, "shippedMailSentAt", async () => {
     const mail = shippedMail(order, settings, { orderUrl: orderLink(order.publicToken) });
-    await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+    await sendMail({ orderId: order.id, to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+  });
+}
+
+/**
+ * Zákazník dostane e-mail s PINem a lhůtou „do dvou dnů“ až ve chvíli, kdy zásilku (FAČR / vlastní kurýr) převezme kurýr.
+ * Jednorázové (společně s razítkem shippedMailSentAt), takže přeřazení na jiného kurýra další e-mail nevyvolá.
+ */
+export async function sendCourierAssignedNotification(orderId: number) {
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
+  if (order.anonymizedAt || !order.handoverPin || order.status !== "SHIPPED") return;
+  const settings = await getSettings();
+  await once(orderId, "shippedMailSentAt", async () => {
+    const mail = courierAssignedMail(order, settings, { orderUrl: orderLink(order.publicToken) });
+    await sendMail({ orderId: order.id, to: order.email, ...mail, replyTo: customerReplyTo(settings) });
   });
 }
 
@@ -119,7 +134,7 @@ export async function sendHandoverPinNotification(orderId: number) {
   if (order.anonymizedAt || !order.handoverPin) return;
   const settings = await getSettings();
   const mail = handoverPinMail(order, settings, { orderUrl: orderLink(order.publicToken) });
-  await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+  await sendMail({ orderId: order.id, to: order.email, ...mail, replyTo: customerReplyTo(settings) });
 }
 
 /** Zrušení objednávky (z administrace, pokud admin nechá zaškrtnuté „poslat e-mail“). */
@@ -128,5 +143,14 @@ export async function sendCancelledNotification(orderId: number, opts: { wasPaid
   if (order.anonymizedAt) return;
   const settings = await getSettings();
   const mail = cancelledMail(order, settings, { wasPaid: opts.wasPaid });
-  await sendMail({ to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+  await sendMail({ orderId: order.id, to: order.email, ...mail, replyTo: customerReplyTo(settings) });
+}
+
+/** Upravená objednávka: zákazník dostane nový obsah a cenu (jen na výslovný pokyn administrátora). */
+export async function sendOrderEditedNotification(orderId: number, opts: { balance: number | null; payUrl?: string | null }) {
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
+  if (order.anonymizedAt) return;
+  const settings = await getSettings();
+  const mail = orderEditedMail(order, settings, { orderUrl: orderLink(order.publicToken), balance: opts.balance, payUrl: opts.payUrl });
+  await sendMail({ orderId: order.id, to: order.email, ...mail, replyTo: customerReplyTo(settings) });
 }

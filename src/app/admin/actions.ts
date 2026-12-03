@@ -15,7 +15,11 @@ import { AppError, userMessage } from "@/lib/errors";
 import { createPacketsForOrder } from "@/lib/packeta";
 import { backfillPins, issueNewPin, rotateHandoverToken, unlockHandover } from "@/lib/orders/handover";
 import { confirmChecked, createShipment, effectivePackStatus, handOver, markLabelPrinted, resolveUncertain } from "@/lib/orders/fulfillment";
+import { createCourier, resetCourierPassword, seedDefaultCouriers, setAutoFacr, setCourierActive } from "@/lib/orders/courier";
 import { resolveVerification } from "@/lib/orders/transfer-verify";
+import { editOrder } from "@/lib/orders/edit";
+import { orderBalanceCzk, refundOverpayment, settleBalanceManually, startSupplementPayment } from "@/lib/orders/payments";
+import { sendOrderEditedNotification } from "@/lib/orders/notifications";
 
 export type ActionState = { error?: string; ok?: string } | undefined;
 
@@ -295,4 +299,125 @@ export async function handoverAdminAction(_: ActionState, form: FormData): Promi
     if (!(err instanceof AppError)) console.error("[admin] handover action failed", err);
     return { error: userMessage(err, "Akci se nepodařilo provést.") };
   }
+}
+
+/** Správa kurýrů: výchozí kurýři, nový kurýr, nové heslo, vypnout/zapnout, kurýr pro FAČR. Hesla se zobrazí jen jednou. */
+export async function courierAdminAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = await getClientIp();
+  const ctx = { source: "admin" as const, ip };
+  const what = String(form.get("what") ?? "");
+  const id = Number(form.get("id"));
+  try {
+    switch (what) {
+      case "seed": {
+        const created = await seedDefaultCouriers(ctx);
+        revalidatePath("/admin/kuryri");
+        return created.length
+          ? { ok: `Založeno. Zapište si přihlášení (heslo se už nezobrazí): ${created.map((c) => `${c.name}: ${c.login} / ${c.password}`).join(" · ")}` }
+          : { ok: "Výchozí kurýři už existují." };
+      }
+      case "create": {
+        const c = await createCourier({ name: String(form.get("name") ?? ""), login: String(form.get("login") ?? ""), password: String(form.get("password") ?? "") }, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: `Kurýr ${c.name} založen. Přihlášení: ${c.login} / ${c.password} (heslo se už nezobrazí).` };
+      }
+      case "password": {
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        const r = await resetCourierPassword(id, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: `Nové heslo pro ${r.login}: ${r.password} (už se nezobrazí, kurýr je odhlášen).` };
+      }
+      case "enable":
+      case "disable":
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        await setCourierActive(id, what === "enable", ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: what === "enable" ? "Kurýr je zapnutý." : "Kurýr je vypnutý a odhlášen, jeho zásilky jsou zase bez kurýra." };
+      case "facr":
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        await setAutoFacr(id, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: "Zásilky na FAČR se budou přiřazovat tomuto kurýrovi." };
+      default:
+        return { error: "Neplatný požadavek." };
+    }
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error("[admin] courier action failed", err);
+    return { error: userMessage(err, "Akci se nepodařilo provést.") };
+  }
+}
+
+/** Úprava objednávky: formulář posílá celý obsah jako JSON v poli `payload`. */
+export async function editOrderAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = await getClientIp();
+  const orderId = Number(form.get("orderId"));
+  const actor = String(form.get("actor") ?? "").trim() || null;
+  if (!Number.isInteger(orderId)) return { error: "Neplatný požadavek." };
+  let payload: unknown;
+  try {
+    payload = JSON.parse(String(form.get("payload") ?? ""));
+  } catch {
+    return { error: "Neplatný požadavek." };
+  }
+  try {
+    const result = await editOrder(orderId, payload, { source: "admin", actor, ip });
+    revalidatePath(`/admin/objednavky/${orderId}`);
+    if (!result.changed) return { ok: "Nic se nezměnilo." };
+    let mailNote = "";
+    if (form.get("notifyCustomer") === "on") {
+      try {
+        await sendOrderEditedNotification(orderId, { balance: result.balance });
+        mailNote = " Zákazníkovi odešel e-mail.";
+      } catch (err) {
+        console.error("[mail] order edited failed", err);
+        mailNote = " E-mail zákazníkovi se nepodařilo odeslat.";
+      }
+    }
+    const b = result.balance;
+    const balanceNote = b ? (b > 0 ? ` Zbývá doplatit ${b} Kč.` : ` Přeplatek ${-b} Kč k vrácení.`) : "";
+    return { ok: `Objednávka upravena (${result.summary.join("; ")}).${balanceNote}${mailNote}` };
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error("[admin] order edit failed", err);
+    return { error: userMessage(err, "Úpravu se nepodařilo uložit.") };
+  }
+}
+
+/** Doplatek / vratka po úpravě objednávky. action: supplement | supplement_mail | refund | settle */
+export async function balanceAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = await getClientIp();
+  const orderId = Number(form.get("orderId"));
+  const action = String(form.get("action"));
+  const actor = String(form.get("actor") ?? "").trim() || null;
+  if (!Number.isInteger(orderId)) return { error: "Neplatný požadavek." };
+  const ctx = { source: "admin" as const, actor, ip };
+  try {
+    if (action === "supplement" || action === "supplement_mail") {
+      const { gwUrl, amountCzk } = await startSupplementPayment(orderId);
+      await audit({ action: "supplement_created", orderId, detail: `Založen doplatek ${amountCzk} Kč` }, ctx);
+      revalidatePath(`/admin/objednavky/${orderId}`);
+      if (action === "supplement_mail") {
+        const order = await prisma.order.findUnique({ where: { id: orderId }, select: { totalCzk: true, paidCzk: true, status: true } });
+        await sendOrderEditedNotification(orderId, { balance: order ? orderBalanceCzk(order) : null, payUrl: gwUrl });
+        return { ok: `Doplatek ${amountCzk} Kč založen a odkaz odeslán zákazníkovi. Odkaz: ${gwUrl}` };
+      }
+      return { ok: `Doplatek ${amountCzk} Kč založen. Odkaz k platbě: ${gwUrl}` };
+    }
+    if (action === "refund") {
+      const { refundedCzk } = await refundOverpayment(orderId, ctx);
+      revalidatePath(`/admin/objednavky/${orderId}`);
+      return { ok: `Zákazníkovi bylo vráceno ${refundedCzk} Kč (GoPay).` };
+    }
+    if (action === "settle") {
+      await settleBalanceManually(orderId, ctx);
+      revalidatePath(`/admin/objednavky/${orderId}`);
+      return { ok: "Rozdíl označen jako vyrovnaný." };
+    }
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error("[admin] balance action failed", err);
+    return { error: userMessage(err, "Akci se nepodařilo provést.") };
+  }
+  return { error: "Neplatný požadavek." };
 }

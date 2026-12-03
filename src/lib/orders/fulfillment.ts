@@ -38,7 +38,6 @@ export async function confirmChecked(orderId: number, ctx: ActionContext) {
   const order = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true, packStatus: true, deliveryMethod: true } });
   if (!order) throw new TransitionError("Objednávka neexistuje.");
   if (order.status !== "PAID") throw new TransitionError("Balit lze jen zaplacenou objednávku.");
-  if (order.deliveryMethod === "PICKUP") throw new TransitionError("Osobní převzetí se neexpeduje.");
   const res = await prisma.order.updateMany({
     where: { id: orderId, status: "PAID", packStatus: "NEW" },
     data: { packStatus: "CHECKED", packCheckedAt: new Date() },
@@ -47,8 +46,8 @@ export async function confirmChecked(orderId: number, ctx: ActionContext) {
 }
 
 /**
- * Krok 2: zásilka. Zásilkovna se založí přes API; u kurýra (boxy) skladník zadá dopravce a číslo zásilky ručně.
- * Vrací čárové kódy / číslo zásilky.
+ * Krok 2: zásilka. Zásilkovna se založí přes API; u osobního převzetí a vlastního kurýra se připraví náš štítek.
+ * Vrací čárové kódy Zásilkovny (u ostatních prázdné pole).
  */
 export async function createShipment(
   orderId: number,
@@ -63,36 +62,37 @@ export async function createShipment(
 
   if (order.deliveryMethod === "PACKETA") return createPacketsForOrder(orderId, ctx);
 
-  if (order.deliveryMethod !== "SHIPPING") throw new TransitionError("Osobní převzetí se neexpeduje.");
-  // Vlastní kurýr (brigádník) nemá číslo zásilky – dopravce se předvyplní, číslo je nepovinné
-  const carrier = courier?.carrier?.trim().slice(0, 60) || "Kurýr";
-  const trackingNumber = courier?.trackingNumber?.trim().slice(0, 120) || null;
+  // Osobní převzetí a vlastní kurýr (brigádník): žádný externí dopravce ani číslo zásilky, balík dostane NÁŠ štítek
+  // (/admin/expedice/stitek/<id>). Dopravce „Kurýr“ se předvyplní, číslo zásilky je nepovinné.
+  const isCourier = order.deliveryMethod === "SHIPPING";
+  const carrier = isCourier ? courier?.carrier?.trim().slice(0, 60) || "Kurýr" : null;
+  const trackingNumber = isCourier ? courier?.trackingNumber?.trim().slice(0, 120) || null : null;
   const res = await prisma.order.updateMany({
     where: { id: orderId, status: "PAID", packStatus: "CHECKED" },
     data: { packStatus: "CREATED", carrier, trackingNumber },
   });
-  if (res.count === 1) await audit({ action: "courier_recorded", orderId, detail: trackingNumber ? `${carrier}: ${trackingNumber}` : carrier }, ctx);
-  return [trackingNumber ?? carrier];
+  if (res.count === 1) {
+    await audit({ action: "own_label_prepared", orderId, detail: isCourier ? `Kurýr${trackingNumber ? `: ${trackingNumber}` : ""}` : "Osobní převzetí" }, ctx);
+  }
+  return [];
 }
 
-/** Krok 3: štítek je vytištěný a nalepený. U kurýra (bez našeho štítku) se krok přeskakuje. */
+/** Krok 3: štítek (Zásilkovny, u FAČR a kurýra náš) je vytištěný a nalepený na krabici. */
 export async function markLabelPrinted(orderId: number, ctx: ActionContext) {
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { packStatus: true, deliveryMethod: true } });
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { packStatus: true } });
   if (!order) throw new TransitionError("Objednávka neexistuje.");
   if (order.packStatus === "LABEL_PRINTED") return;
   if (order.packStatus !== "CREATED") throw new TransitionError("Zásilka ještě není založená.");
-  if (order.deliveryMethod !== "PACKETA") throw new TransitionError("U kurýra se štítek nepotvrzuje.");
   const res = await prisma.order.updateMany({ where: { id: orderId, packStatus: "CREATED" }, data: { packStatus: "LABEL_PRINTED", packLabelAt: new Date() } });
   if (res.count === 1) await audit({ action: "pack_label", orderId }, ctx);
 }
 
-/** Krok 4: předáno dopravci → objednávka je odeslaná a zákazníkovi odejde e-mail. */
+/** Krok 4: předáno dopravci / kurýrovi, resp. připraveno k převzetí → objednávka je odeslaná a zákazníkovi odejde e-mail (s PINem). */
 export async function handOver(orderId: number, ctx: ActionContext) {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw new TransitionError("Objednávka neexistuje.");
   if (order.status === "SHIPPED" || order.status === "COMPLETED") return;
-  const ready = order.deliveryMethod === "PACKETA" ? order.packStatus === "LABEL_PRINTED" : order.packStatus === "CREATED";
-  if (!ready) throw new TransitionError("Nejdřív dokončete předchozí kroky (zásilka, štítek).");
+  if (order.packStatus !== "LABEL_PRINTED") throw new TransitionError("Nejdřív dokončete předchozí kroky (zásilka, štítek).");
   await markShipped(
     orderId,
     {

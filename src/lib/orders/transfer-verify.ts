@@ -77,7 +77,7 @@ export async function sendVerifyMail(orderId: number, opts: { repeat?: boolean; 
     },
     adminUrl: `${env.appUrl}/admin/objednavky/${order.id}`,
   });
-  await sendMail({ to, cc: settings.str("payment.verify_cc").trim() || undefined, ...mail, replyTo: customerReplyTo(settings) });
+  await sendMail({ orderId: order.id, to, cc: settings.str("payment.verify_cc").trim() || undefined, ...mail, replyTo: customerReplyTo(settings) });
   await prisma.order.update({ where: { id: order.id }, data: { verifyMailSentAt: opts.now ?? new Date() } });
   return true;
 }
@@ -125,6 +125,7 @@ async function sendPaymentReminder(orderId: number) {
   const transfer = transferInstructions(settings.str("bank.account"), order.totalCzk, order.number, settings.str("seller.name"));
   const mail = paymentReminderMail(order, settings, { orderUrl: orderUrl(order.publicToken), transfer, qrCid: "qr-platba" });
   await sendMail({
+    orderId: order.id,
     to: order.email,
     ...mail,
     attachments: [{ filename: "qr-platba.png", content: await qrPng(transfer.spd), cid: "qr-platba" }],
@@ -239,6 +240,7 @@ export async function switchGopayToTransfer(orderId: number, now = new Date()): 
     const transfer = transferInstructions(settings.str("bank.account"), order.totalCzk, order.number, settings.str("seller.name"));
     const mail = transferSwitchMail(order, settings, { orderUrl: orderUrl(order.publicToken), transfer, qrCid: "qr-platba" });
     await sendMail({
+      orderId: order.id,
       to: order.email,
       ...mail,
       attachments: [{ filename: "qr-platba.png", content: await qrPng(transfer.spd), cid: "qr-platba" }],

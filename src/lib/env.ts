@@ -56,9 +56,22 @@ export const env = {
       secure: read("SMTP_SECURE") === "true",
     };
   },
-  /** SENDING_EMAILS=false vypne odesílání všech e-mailů (např. testování na Vercelu); bez nastavení = true. */
+  /**
+   * SENDING_EMAILS=false vypne odesílání všech e-mailů (např. testování na Vercelu). Bez nastavení = true,
+   * kromě lokálního vývoje (`next dev`): tam se e-maily neposílají, dokud není výslovně SENDING_EMAILS=true.
+   */
   get sendingEmails() {
-    return !/^(false|0|no|off)$/i.test(read("SENDING_EMAILS", "true"));
+    return !/^(false|0|no|off)$/i.test(read("SENDING_EMAILS", process.env.NODE_ENV === "development" ? "false" : "true"));
+  },
+  /**
+   * MAIL_ALLOW_ONLY="a@x.cz,b@y.cz": bezpečnostní pojistka pro testování – e-mail odejde jen na tyto adresy,
+   * ostatní příjemci (i v kopii) se vynechají a zalogují. Nenastaveno = bez omezení.
+   */
+  get mailAllowOnly(): string[] {
+    return read("MAIL_ALLOW_ONLY")
+      .split(",")
+      .map((a) => a.trim().toLowerCase())
+      .filter(Boolean);
   },
   /** PIN webu nastavený prostředím (přebije site.pin z databáze); „off“ = bez PINu. Viz effectivePin. */
   get sitePin() {
@@ -80,6 +93,17 @@ export const env = {
   /** API heslo Zásilkovny (tajné) – zakládání zásilek a tisk štítků z administrace. */
   get packetaApiPassword() {
     return read("PACKETA_API_PASSWORD");
+  },
+  /**
+   * PACKETA_MODE=mock: lokální „figurína“ Zásilkovny pro zkoušení (zásilka dostane falešné číslo, štítek je
+   * zkušební PDF). Funguje jen mimo produkci (`next dev`, testy) a nikdy nevolá skutečné API.
+   */
+  get packetaApiMock() {
+    return !this.isProduction && read("PACKETA_MODE").toLowerCase() === "mock";
+  },
+  /** Zakládání zásilek a štítky jsou k dispozici: buď je API heslo, nebo běží figurína. */
+  get packetaReady() {
+    return this.packetaApiMock || !!this.packetaApiPassword;
   },
   get packetaApiUrl() {
     return read("PACKETA_API_URL", "https://www.zasilkovna.cz/api/rest");

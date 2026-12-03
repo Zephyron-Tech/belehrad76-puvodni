@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { createOrder } from "@/lib/orders/create";
 import { markPaid, markShipped } from "@/lib/orders/transitions";
 import { backfillPins, checkPin, issueNewPin, issueOrder, refuseOrder, rotateHandoverToken, tokenMatches, unlockHandover, MAX_PIN_ATTEMPTS } from "@/lib/orders/handover";
+import { pickUpParcel, takeParcel } from "@/lib/orders/courier";
 import { sentMailLog } from "@/lib/mail/transport";
 import { checkout, resetDb } from "./helpers";
 
@@ -22,11 +23,16 @@ const wrong = (pin: string) => (pin === "000000" ? "111111" : "000000");
 describe("Výdej proti PINu", () => {
   beforeEach(() => resetDb());
 
-  it("PIN vznikne při odeslání (FAČR i kurýr) a jde zákazníkovi e-mailem", async () => {
+  it("PIN vznikne při odeslání (FAČR i kurýr) a jde zákazníkovi e-mailem až po vyzvednutí kurýrem v palírně", async () => {
+    const courier = await prisma.adminUser.create({ data: { email: "k@kuryr.local", passwordHash: "x", totpSecret: "x", role: "COURIER", displayName: "K" } });
     for (const d of ["PICKUP", "SHIPPING"] as const) {
       sentMailLog.length = 0;
       const o = await readyOrder(d);
       expect(o.handoverPin).toMatch(/^\d{6}$/);
+      expect(sentMailLog.find((m) => m.to === "jan@example.com" && /PIN/.test(m.text ?? ""))).toBeUndefined();
+      await takeParcel(o.id, courier.id, admin);
+      expect(sentMailLog.find((m) => m.to === "jan@example.com" && /PIN/.test(m.text ?? ""))).toBeUndefined();
+      await pickUpParcel(o.id, courier.id, admin);
       const mail = sentMailLog.find((m) => m.to === "jan@example.com" && /PIN/.test(m.text ?? ""));
       expect(mail?.text).toContain(o.handoverPin!);
     }

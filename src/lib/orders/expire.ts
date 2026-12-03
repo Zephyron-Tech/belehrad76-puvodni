@@ -1,6 +1,7 @@
 import { prisma } from "../db";
 import { syncOrderPayments } from "./payments";
 import { sendPaidNotifications } from "./notifications";
+import { warnStaleParcels } from "./courier";
 import { resendPendingVerifications, switchGopayToTransfer } from "./transfer-verify";
 
 /**
@@ -56,6 +57,16 @@ export async function retryPaidNotifications(now = new Date()): Promise<number> 
   return retried;
 }
 
+/** Texty e-mailů v protokolu se uchovávají 90 dnů (obsahují osobní údaje a PIN), pak se smažou; záznam o odeslání zůstává. */
+export const MAIL_BODY_RETENTION_DAYS = 90;
+export async function purgeMailBodies(now = new Date()): Promise<number> {
+  const res = await prisma.mailLog.updateMany({
+    where: { body: { not: null }, createdAt: { lt: new Date(now.getTime() - MAIL_BODY_RETENTION_DAYS * 24 * 3_600_000) } },
+    data: { body: null },
+  });
+  return res.count;
+}
+
 let lastRun = 0;
 
 /** Levné „líné“ spuštění při běžných požadavcích (nejvýše jednou za minutu). Doplňuje cron. */
@@ -65,4 +76,7 @@ export function maybeExpireStaleOrders() {
   expireStaleOrders().catch((err) => console.error("[expire] failed", err));
   // Ověřovací e-maily plateb převodem každých 24 h – cron na Vercelu (Hobby) běží jen 1× denně
   resendPendingVerifications().catch((err) => console.error("[verify] resend failed", err));
+  // Varování: zásilka v palírně >2 dny bez kurýra (e-mail nejvýš každých 8 h)
+  warnStaleParcels().catch((err) => console.error("[courier] warn failed", err));
+  purgeMailBodies().catch((err) => console.error("[mail] purge failed", err));
 }

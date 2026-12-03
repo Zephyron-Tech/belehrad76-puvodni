@@ -198,16 +198,35 @@ describe("česká typografie", () => {
 });
 
 
+describe("MAIL_ALLOW_ONLY", () => {
+  it("odejde jen na povolené adresy, ostatní příjemce i kopii vynechá", async () => {
+    const { sendMail, sentMailLog } = await import("@/lib/mail/transport");
+    process.env.MAIL_ALLOW_ONLY = "Moje@Example.com";
+    try {
+      sentMailLog.length = 0;
+      await sendMail({ to: "cizi@example.com", subject: "Cizí", html: "<p>x</p>", text: "x" });
+      expect(sentMailLog.filter((m) => m.subject === "Cizí")).toHaveLength(0);
+      await sendMail({ to: "cizi@example.com, moje@example.com", cc: "dalsi@example.com", subject: "Moje", html: "<p>x</p>", text: "x" });
+      const mine = sentMailLog.filter((m) => m.subject === "Moje");
+      expect(mine).toHaveLength(1);
+      expect(mine[0].to).toBe("moje@example.com");
+      expect(mine[0].cc).toBeUndefined();
+    } finally {
+      delete process.env.MAIL_ALLOW_ONLY;
+    }
+  });
+});
+
 describe("SENDING_EMAILS", () => {
   it("false = žádný e-mail neodejde, bez nastavení se posílá", async () => {
     const { sendMail, sentMailLog } = await import("@/lib/mail/transport");
     const { env } = await import("@/lib/env");
-    const before = sentMailLog.length;
     process.env.SENDING_EMAILS = "false";
     try {
       expect(env.sendingEmails).toBe(false);
       await sendMail({ to: "test@example.com", subject: "Vypnuto", html: "<p>x</p>", text: "x" });
-      expect(sentMailLog.length).toBe(before);
+      // (kontrola podle předmětu: e-maily z jiných testů mohou doběhnout souběžně)
+      expect(sentMailLog.some((m) => m.subject === "Vypnuto")).toBe(false);
     } finally {
       delete process.env.SENDING_EMAILS;
     }

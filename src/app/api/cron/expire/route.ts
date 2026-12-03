@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
-import { expireStaleOrders, retryPaidNotifications } from "@/lib/orders/expire";
+import { expireStaleOrders, purgeMailBodies, retryPaidNotifications } from "@/lib/orders/expire";
+import { warnStaleParcels } from "@/lib/orders/courier";
 import { resendPendingVerifications } from "@/lib/orders/transfer-verify";
 
 /**
@@ -21,7 +22,9 @@ async function handle(req: Request) {
   const switchedToTransfer = await expireStaleOrders();
   const notified = await retryPaidNotifications();
   const verifyMails = await resendPendingVerifications();
-  return NextResponse.json({ switchedToTransfer, notified, verifyMails });
+  const courierWarnings = await warnStaleParcels();
+  const purgedMailBodies = await purgeMailBodies();
+  return NextResponse.json({ switchedToTransfer, notified, verifyMails, courierWarnings, purgedMailBodies });
 }
 
 export const GET = handle;

@@ -4,7 +4,7 @@ import { audit, type ActionContext } from "../audit";
 import { OutOfStockError, TransitionError } from "../errors";
 import { releaseStock, reserveStock } from "./stock";
 import { generatePin, isPinDelivery } from "./handover-pin";
-import { sendCancelledNotification, sendPaidNotifications, sendShippedNotification } from "./notifications";
+import { sendCancelledNotification, sendPaidNotifications } from "./notifications";
 
 export { TransitionError };
 
@@ -41,7 +41,11 @@ export type MarkPaidResult = { changed: boolean; oversold: boolean };
  *   U platby z GoPay (peníze už jsou přijaty) se objednávka označí jako zaplacená i tak
  *   a provozovatel dostane upozornění na přeprodej.
  */
-export async function markPaid(orderId: number, ctx: ActionContext): Promise<MarkPaidResult> {
+export async function markPaid(
+  orderId: number,
+  ctx: ActionContext,
+  opts: { paidCzk?: number } = {},
+): Promise<MarkPaidResult> {
   const run = (allowOversell: boolean) =>
     prisma.$transaction(async (tx) => {
       const order = await lockOrder(tx, orderId);
@@ -67,6 +71,8 @@ export async function markPaid(orderId: number, ctx: ActionContext): Promise<Mar
         data: {
           status: "PAID",
           paidAt: new Date(),
+          // zaplacená částka: u GoPay skutečná výše platby, jinak celá cena (rozdíl po úpravě objednávky řeší doplatek / vratka)
+          paidCzk: opts.paidCzk ?? order.totalCzk,
           stockReserved,
           reservedUntil: null,
           cancelledAt: null,
@@ -133,9 +139,16 @@ export async function markShipped(
     if (order.deliveryMethod === "SHIPPING" && !carrier) throw new TransitionError("Vyplňte dopravce.");
     if (order.deliveryMethod === "PACKETA") carrier ??= "Zásilkovna";
 
+    // Zásilka na FAČR / Zásilkovnu jde automaticky kurýrovi s „autoFacr“ (Natálie), pokud takový je
+    const facrCourier =
+      (order.deliveryMethod === "PICKUP" || order.deliveryMethod === "PACKETA") && !order.courierId
+        ? await tx.adminUser.findFirst({ where: { role: "COURIER", active: true, autoFacr: true }, select: { id: true } })
+        : null;
+
     await tx.order.update({
       where: { id: order.id },
       data: {
+        ...(facrCourier ? { courierId: facrCourier.id, courierAssignedAt: new Date() } : {}),
         status: "SHIPPED",
         shippedAt: new Date(),
         carrier,
@@ -150,9 +163,9 @@ export async function markShipped(
     return true;
   });
 
-  if (changed) {
-    await sendShippedNotification(orderId).catch((err) => console.error("[mail] shipped notification failed", err));
-  }
+  // Zákazník dostane e-mail (PIN / „na cestě“) až ve chvíli, kdy kurýr zásilku fyzicky vyzvedne v palírně
+  // (courier.ts → pickUpParcel). Automatické přiřazení Natálii je jen předvyplnění.
+  void changed;
 }
 
 export async function markCompleted(orderId: number, ctx: ActionContext) {

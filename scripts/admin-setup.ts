@@ -51,7 +51,7 @@ async function main() {
   }
   await prisma.$transaction([
     role === "ADMIN"
-      ? prisma.adminSession.deleteMany()
+      ? prisma.adminSession.deleteMany({ where: { user: { role: { not: "COURIER" } } } })
       : prisma.adminSession.deleteMany({ where: { user: { email } } }),
     ...(role === "ADMIN" ? [prisma.adminUser.deleteMany({ where: { email: { not: email }, role: "ADMIN" } })] : []),
     prisma.adminUser.upsert({

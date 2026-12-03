@@ -6,6 +6,7 @@ import type { Settings } from "./settings";
 import type { OrderWithItems } from "./mail/templates";
 import { formatCzk, formatDateTime, formatZip } from "./format";
 import { DELIVERY_LABEL, PAYMENT_LABEL } from "./labels";
+import { DELIVERY_STYLE } from "./delivery-style";
 
 const FONT_DIR = path.join(process.cwd(), "assets", "fonts");
 let fontCache: { regular: Buffer; bold: Buffer } | null = null;
@@ -250,5 +251,133 @@ export async function legalPagePdf(title: string, markdown: string, settings: Se
     flush();
     y -= 4;
   }
+  return Buffer.from(await pdf.save());
+}
+
+
+/** Zalomí text na řádky podle šířky (slova se nedělí; příliš dlouhé slovo se zkrátí). */
+function wrapLines(value: string, font: PDFFont, size: number, maxWidth: number, maxLines = 99): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of value.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (font.widthOfTextAtSize(next, size) <= maxWidth) {
+      line = next;
+    } else {
+      if (line) lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    const cut = lines.slice(0, maxLines);
+    cut[maxLines - 1] = `${cut[maxLines - 1]}…`;
+    return cut;
+  }
+  return lines;
+}
+
+/**
+ * Vlastní štítek na balík (A6): obrovský nápis způsobu doručení, číslo objednávky, jméno a telefon příjemce a obsah.
+ * Nutný u osobního převzetí a vlastního kurýra; u Zásilkovny slouží jako rozlišovací nálepka vedle štítku Zásilkovny.
+ * PIN se na štítek NEtiskne.
+ */
+export async function packLabelPdf(order: OrderWithItems, settings: Settings): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const fonts = await loadFonts();
+  const regular = await pdf.embedFont(fonts.regular, { subset: true });
+  const bold = await pdf.embedFont(fonts.bold, { subset: true });
+  pdf.setTitle(`Štítek – objednávka ${order.number}`);
+  pdf.setCreator("Mistři Evropy – Bělehrad 1976");
+
+  const W = 297.64; // A6 na výšku
+  const H = 419.53;
+  const page = pdf.addPage([W, H]);
+  const m = 18;
+  const inner = W - 2 * m;
+  let y = H - m;
+
+  // Štítek je černobílý (tiskne se na černobílé tiskárně): způsoby doručení se liší nápisem, tvarem značky a vzhledem pruhu –
+  // ZÁSILKOVNA = plný černý pruh s bílým písmem ■, FAČR = bílý pruh s tlustým rámem ▲, KURÝR = bílý pruh s dvojitým rámem ●.
+  const BLACK = rgb(0, 0, 0);
+  const GREY = rgb(0.25, 0.25, 0.25);
+  const WHITE = rgb(1, 1, 1);
+  const kind = order.deliveryMethod === "PICKUP" ? "PICKUP" : order.deliveryMethod === "SHIPPING" ? "SHIPPING" : "PACKETA";
+  const st = DELIVERY_STYLE[kind];
+
+  page.drawRectangle({ x: 8, y: 8, width: W - 16, height: H - 16, borderColor: BLACK, borderWidth: 1.5 });
+  page.drawText("MISTŘI EVROPY · BĚLEHRAD 1976", { x: m, y: y - 10, font: bold, size: 10, color: BLACK });
+  y -= 34;
+
+  const bandH = 78;
+  const bx = m - 4;
+  const by = y - bandH + 4;
+  const bw = inner + 8;
+  const filled = kind === "PACKETA";
+  const fg = filled ? WHITE : BLACK;
+  if (filled) page.drawRectangle({ x: bx, y: by, width: bw, height: bandH, color: BLACK });
+  else if (kind === "PICKUP") page.drawRectangle({ x: bx, y: by, width: bw, height: bandH, borderColor: BLACK, borderWidth: 5 });
+  else {
+    page.drawRectangle({ x: bx, y: by, width: bw, height: bandH, borderColor: BLACK, borderWidth: 2 });
+    page.drawRectangle({ x: bx + 5, y: by + 5, width: bw - 10, height: bandH - 10, borderColor: BLACK, borderWidth: 2 });
+  }
+  // Značka vpravo (vektorově, bez závislosti na písmu)
+  const mk = 34;
+  const mx = bx + bw - mk - 12;
+  const my = by + bandH / 2 - mk / 2;
+  if (kind === "PACKETA") page.drawRectangle({ x: mx, y: my, width: mk, height: mk, color: fg });
+  else if (kind === "PICKUP") page.drawSvgPath(`M ${mk / 2} 0 L ${mk} ${mk} L 0 ${mk} Z`, { x: mx, y: my + mk, color: fg });
+  else page.drawCircle({ x: mx + mk / 2, y: my + mk / 2, size: mk / 2, color: fg });
+
+  const textW = bw - mk - 36;
+  const wordSize = Math.min(38, (textW / bold.widthOfTextAtSize(st.word, 38)) * 38);
+  page.drawText(st.word, { x: m + 8, y: y - bandH / 2 - wordSize / 3 + 8, font: bold, size: wordSize, color: fg });
+  page.drawText(st.sub, { x: m + 8, y: y - bandH + 16, font: regular, size: 9, color: fg });
+  y -= bandH + 10;
+
+  const big = `#${order.number}`;
+  const bigSize = Math.min(52, (inner / bold.widthOfTextAtSize(big, 52)) * 52);
+  page.drawText(big, { x: m, y: y - bigSize + 8, font: bold, size: bigSize, color: BLACK });
+  y -= bigSize + 8;
+
+  const line = (t: string, font: PDFFont, size: number, gap = 4) => {
+    for (const l of wrapLines(t, font, size, inner, 3)) {
+      page.drawText(l, { x: m, y: y - size, font, size, color: BLACK });
+      y -= size + gap;
+    }
+  };
+  line(`${order.firstName} ${order.lastName}`, bold, 17, 5);
+  line(`Tel.: ${order.phone}`, bold, 15, 5);
+  if (order.deliveryMethod === "PACKETA") {
+    y -= 2;
+    line([order.packetaPointName, order.packetaPointAddress].filter(Boolean).join(", "), regular, 10, 3);
+    if (order.packetaBarcodes.length) line(order.packetaBarcodes.join(", "), regular, 9, 3);
+  } else if (order.deliveryMethod === "SHIPPING") {
+    y -= 2;
+    line([order.street, `${formatZip(order.zip)} ${order.city ?? ""}`.trim()].filter(Boolean).join(", "), regular, 11, 4);
+  } else if (order.deliveryMethod === "PICKUP") {
+    y -= 2;
+    line(settings.str("pickup.address"), regular, 10, 4);
+  }
+
+  y -= 8;
+  page.drawLine({ start: { x: m, y }, end: { x: W - m, y }, thickness: 0.8, color: GREY });
+  y -= 16;
+  page.drawText("OBSAH", { x: m, y: y - 8, font: bold, size: 8, color: GREY });
+  y -= 18;
+  for (const it of order.items) {
+    if (y < 48) break;
+    line(`${it.quantity}× ${it.name}`, regular, 11, 3);
+  }
+
+  page.drawText("Obsahuje alkohol – předat jen osobě 18+ po ověření dokladu a PINu.", {
+    x: m,
+    y: m + 6,
+    font: regular,
+    size: 7.5,
+    color: GREY,
+    maxWidth: inner,
+  });
   return Buffer.from(await pdf.save());
 }

@@ -16,8 +16,8 @@ export function LoginForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
         </p>
       )}
       <label className="block text-sm">
-        E-mail
-        <input name="email" type="email" autoComplete="username" required className={inputCls} />
+        E-mail nebo jméno kurýra
+        <input name="email" type="text" autoCapitalize="none" autoCorrect="off" autoComplete="username" required className={inputCls} />
       </label>
       <label className="block text-sm">
         Heslo
@@ -30,11 +30,10 @@ export function LoginForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9 ]{4,8}"
-          required
           placeholder="123456"
           className={inputCls}
         />
-        <span className="mt-1 block text-xs text-muted">6místný kód z aplikace (Google Authenticator, Microsoft Authenticator…)</span>
+        <span className="mt-1 block text-xs text-muted">6místný kód z aplikace (Google Authenticator, Microsoft Authenticator…). Kurýři kód nevyplňují.</span>
       </label>
       {turnstileSiteKey && (
         <>
