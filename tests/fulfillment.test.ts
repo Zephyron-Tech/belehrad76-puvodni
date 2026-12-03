@@ -6,6 +6,7 @@ import { confirmChecked, createShipment, handOver, markLabelPrinted, resolveUnce
 import { createPacketsForOrder } from "@/lib/packeta";
 import { packLabelPdf } from "@/lib/pdf";
 import { getSettings } from "@/lib/settings";
+import { sentMailLog } from "@/lib/mail/transport";
 import { bottlesCheckout, checkout, resetDb } from "./helpers";
 
 const admin = { source: "admin" as const, actor: "Sklad", ip: "127.0.0.1" };
@@ -45,7 +46,10 @@ describe("Expedice – průchod objednávky", () => {
     expect((await get(order.id)).packStatus).toBe("CREATED");
     await expect(handOver(order.id, admin)).rejects.toThrow(TransitionError); // bez štítku nejde
     await markLabelPrinted(order.id, admin);
+    sentMailLog.length = 0;
     await handOver(order.id, admin);
+    // z palírny nesmí zákazníkovi odejít žádný e-mail – ten jde až po vyzvednutí kurýrem (courier.test.ts)
+    expect(sentMailLog.filter((m) => m.to === "jan@example.com")).toHaveLength(0);
     const done = await get(order.id);
     expect(done.status).toBe("SHIPPED");
     expect(done.packStatus).toBe("HANDED_OVER");
