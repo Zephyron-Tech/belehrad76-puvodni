@@ -103,7 +103,6 @@ export async function sendMail(original: OutgoingMail) {
     await logMail(mail, "FAILED", err);
     throw err;
   }
-  await logMail(mail, "SENT");
 
   sentMailLog.push({
     to: mail.to,
@@ -114,6 +113,7 @@ export async function sendMail(original: OutgoingMail) {
     ...(process.env.NODE_ENV === "test" ? { text: mail.text } : {}),
   });
   if (sentMailLog.length > 200) sentMailLog.shift();
+  await logMail(mail, "SENT");
 
   // Na Vercelu nelze zapisovat na disk – bez SMTP jen zalogovat
   if (!env.smtp.host && process.env.VERCEL) {

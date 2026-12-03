@@ -221,12 +221,12 @@ describe("SENDING_EMAILS", () => {
   it("false = žádný e-mail neodejde, bez nastavení se posílá", async () => {
     const { sendMail, sentMailLog } = await import("@/lib/mail/transport");
     const { env } = await import("@/lib/env");
-    const before = sentMailLog.length;
     process.env.SENDING_EMAILS = "false";
     try {
       expect(env.sendingEmails).toBe(false);
       await sendMail({ to: "test@example.com", subject: "Vypnuto", html: "<p>x</p>", text: "x" });
-      expect(sentMailLog.length).toBe(before);
+      // (kontrola podle předmětu: e-maily z jiných testů mohou doběhnout souběžně)
+      expect(sentMailLog.some((m) => m.subject === "Vypnuto")).toBe(false);
     } finally {
       delete process.env.SENDING_EMAILS;
     }
