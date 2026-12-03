@@ -175,6 +175,8 @@ model Order {
   staleWarnedAt     DateTime?
   /// Zásilka Zásilkovny: kurýr ji odvezl na Zásilkovnu (podací místo) – tím z kurýrního pohledu mizí
   handedToCarrierAt DateTime?
+  /// Kurýr potvrdil, že zásilku fyzicky vyzvedl v palírně – teprve tehdy odejde zákazníkovi e-mail
+  courierPickedUpAt DateTime?
 
   // Platba převodem s ověřováním e-mailem (SPECIFIKACE 5b)
   /// Jednorázový token odkazů v posledním ověřovacím e-mailu (Zaplaceno / Nezaplaceno) – bez přihlášení;

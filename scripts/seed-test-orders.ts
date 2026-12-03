@@ -1,5 +1,5 @@
 /**
- * TESTOVACÍ DATA pro lokální vývoj: pár zaplacených objednávek (Zásilkovna / FAČR / kurýr), část rovnou ve stavu
+ * TESTOVACÍ DATA pro lokální vývoj (SEED_EMAIL=adresa nastaví všem zákazníkům jednu e-mailovou adresu): pár zaplacených objednávek (Zásilkovna / FAČR / kurýr), část rovnou ve stavu
  * „Připraveno na palírně“, aby byl kurýrní pohled naplněný. E-maily zákazníků jsou @example.com.
  *
  *   SEED_TEST_ORDERS=yes SENDING_EMAILS=false npx tsx scripts/seed-test-orders.ts
@@ -32,7 +32,7 @@ async function main() {
     const order = await createOrder(
       {
         lines: [{ slug: useBox ? box.slug : bottle.slug, quantity: useBox ? 1 : bottles }],
-        customer: { firstName, lastName, email: `test${i}@example.com`, phone: `+420 777 000 ${String(100 + i)}` },
+        customer: { firstName, lastName, email: process.env.SEED_EMAIL?.trim() || `test${i}@example.com`, phone: `+420 777 000 ${String(100 + i)}` },
         deliveryMethod: kind,
         address: kind === "SHIPPING" ? { street: `Dlouhá ${i}`, city: "Praha", zip: "110 00" } : undefined,
         packetaPoint: kind === "PACKETA" ? { id: "12345", name: "Praha 6, Dejvická 1 (Trafika)", address: "Dejvická 1, 160 00 Praha" } : undefined,

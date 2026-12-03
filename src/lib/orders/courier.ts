@@ -12,7 +12,7 @@ import { env } from "../env";
 import { audit, type ActionContext } from "../audit";
 import { AppError } from "../errors";
 import { hashPassword, generateTotpSecret } from "../auth";
-import { sendCourierAssignedNotification } from "./notifications";
+import { sendCourierAssignedNotification, sendShippedNotification } from "./notifications";
 import { sendMail } from "../mail/transport";
 import { esc } from "../mail/templates";
 
@@ -120,10 +120,15 @@ export async function setAutoFacr(id: number, ctx: ActionContext) {
   await autoAssignFacr();
 }
 
-/** E-mail zákazníkovi s PINem po převzetí kurýrem; selhání odeslání nesmí shodit přiřazení (jednorázové razítko se vrátí, zopakuje se příště). */
-async function notifyAssigned(orderId: number) {
+/**
+ * E-mail zákazníkovi po fyzickém vyzvednutí v palírně: PIN a „doručeno do dvou dnů“ (FAČR / kurýr),
+ * u Zásilkovny „zásilka je na cestě“. Jednorázové; selhání odeslání nesmí shodit vyzvednutí.
+ */
+async function notifyPickedUp(orderId: number) {
   try {
-    await sendCourierAssignedNotification(orderId);
+    const o = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { deliveryMethod: true } });
+    if (o.deliveryMethod === "PACKETA") await sendShippedNotification(orderId);
+    else await sendCourierAssignedNotification(orderId);
   } catch (err) {
     console.error("[courier] customer mail failed", orderId, err);
   }
@@ -156,10 +161,7 @@ export async function autoAssignFacr(): Promise<number> {
   let assigned = 0;
   for (const { id } of waiting) {
     const res = await prisma.order.updateMany({ where: { id, courierId: null, status: "SHIPPED" }, data: { courierId: courier.id, courierAssignedAt: new Date() } });
-    if (res.count === 1) {
-      assigned++;
-      await notifyAssigned(id);
-    }
+    if (res.count === 1) assigned++;
   }
   return assigned;
 }
@@ -174,11 +176,32 @@ export async function takeParcel(orderId: number, courierId: number, ctx: Action
   });
   if (res.count !== 1) throw new CourierError("Zásilka už není v palírně k vyzvednutí (možná už byla vydána).");
   await audit({ action: "courier_assigned", orderId, detail: courier.displayName }, ctx);
-  await notifyAssigned(orderId);
+}
+
+/**
+ * „Vyzvedl jsem v palírně“: kurýr fyzicky převzal zásilku. Přiřadí ji jemu (kurýr z přehledu), zapíše vyzvednutí
+ * a teprve teď odejde zákazníkovi e-mail. Administrátor může vyzvednutí potvrdit za kurýra, který je u zásilky.
+ * Podruhé už nic nezmění ani nepošle.
+ */
+export async function pickUpParcel(orderId: number, courierId: number | null, ctx: ActionContext) {
+  if (courierId) {
+    const courier = await prisma.adminUser.findFirst({ where: { id: courierId, role: "COURIER", active: true } });
+    if (!courier) throw new CourierError("Vyzvednout zásilku může jen aktivní kurýr.");
+  }
+  const now = new Date();
+  const res = await prisma.order.updateMany({
+    where: { id: orderId, ...parcelWhere, courierPickedUpAt: null, ...(courierId ? {} : { courierId: { not: null } }) },
+    data: { courierPickedUpAt: now, ...(courierId ? { courierId, courierAssignedAt: now } : {}) },
+  });
+  if (res.count !== 1) throw new CourierError("Tuhle zásilku už nelze vyzvednout (je vyzvednutá, vydaná, nebo nemá kurýra).");
+  await audit({ action: "courier_picked_up", orderId }, ctx);
+  await notifyPickedUp(orderId);
 }
 
 /** Kurýr odvezl balík na Zásilkovnu (podací místo). Jen u zásilek Zásilkovny; podruhé už nic nezmění. */
 export async function handToCarrier(orderId: number, courierId: number | null, ctx: ActionContext) {
+  // kdo balík veze na Zásilkovnu, ten ho z palírny určitě vyzvedl – pokud to ještě není zapsané, zapíše se a odejde e-mail
+  await pickUpParcel(orderId, courierId, ctx).catch(() => {});
   const res = await prisma.order.updateMany({
     where: { id: orderId, ...parcelWhere, deliveryMethod: "PACKETA" },
     data: { handedToCarrierAt: new Date(), ...(courierId ? { courierId, courierAssignedAt: new Date() } : {}) },
@@ -194,8 +217,8 @@ export async function packetaDropoff(): Promise<string> {
 }
 
 export async function releaseParcel(orderId: number, ctx: ActionContext) {
-  const res = await prisma.order.updateMany({ where: { id: orderId, ...parcelWhere }, data: { courierId: null, courierAssignedAt: null } });
-  if (res.count !== 1) throw new CourierError("Zásilka už není v palírně.");
+  const res = await prisma.order.updateMany({ where: { id: orderId, ...parcelWhere, courierPickedUpAt: null }, data: { courierId: null, courierAssignedAt: null } });
+  if (res.count !== 1) throw new CourierError("Zásilku už kurýr vyzvedl v palírně, vrátit ji nejde.");
   await audit({ action: "courier_released", orderId }, ctx);
 }
 

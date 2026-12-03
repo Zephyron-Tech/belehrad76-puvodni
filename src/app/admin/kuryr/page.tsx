@@ -32,6 +32,8 @@ export default async function KuryrPage() {
     refused: !!o.handoverRefusedAt,
     hasPin: !!o.handoverPin,
     packeta: o.deliveryMethod === "PACKETA",
+    pickedUp: !!o.courierPickedUpAt,
+    pickedUpAt: o.courierPickedUpAt ? formatDateTime(o.courierPickedUpAt) : null,
   }));
 
   const mine = parcels.filter((p) => p.courierId === me.userId);

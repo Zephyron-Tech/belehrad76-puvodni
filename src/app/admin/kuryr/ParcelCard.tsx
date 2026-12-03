@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { DELIVERY_STYLE } from "@/lib/delivery-style";
-import { handToCarrierAction, issueAction, refusePinAction, releaseAction, takeAction, verifyPinAction, type KuryrResult } from "./actions";
+import { handToCarrierAction, issueAction, pickUpAction, refusePinAction, releaseAction, takeAction, verifyPinAction, type KuryrResult } from "./actions";
 
 export type Parcel = {
   id: number;
@@ -12,6 +12,8 @@ export type Parcel = {
   barcodes: string[];
   dropoff: string | null;
   packeta: boolean;
+  pickedUp: boolean;
+  pickedUpAt: string | null;
   customer: string;
   phone: string;
   address: string | null;
@@ -111,6 +113,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
       )}
       {p.refused && <p className="mt-2 border border-danger/60 p-2 text-sm text-danger">Vydání bylo odmítnuto (např. není 18+). Řeší administrátor.</p>}
       {p.locked && <p className="mt-2 border border-danger/60 p-2 text-sm text-danger">Zamčeno po špatných PINech. Odemkne administrátor.</p>}
+      {p.pickedUp && <p className="mt-2 text-sm text-ok">Vyzvednuto v palírně {p.pickedUpAt}. Zákazník byl informován e-mailem.</p>}
       <p className="mt-2 text-sm">{p.courierName ? <>Kurýr: <strong>{p.courierName}</strong></> : <span className="text-warn">Bez kurýra</span>}</p>
 
       {msg && (
@@ -121,15 +124,23 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
 
       <div className="mt-4 space-y-3">
         {isCourier ? (
-          mine ? (
-            <button className={`${btn} border border-line text-cream hover:border-gold`} disabled={pending} onClick={() => run(() => releaseAction(p.id))}>
-              Už ji nevezu
-            </button>
-          ) : (
-            <button className={`${btn} bg-gold text-ink hover:bg-gold-light`} disabled={pending} onClick={() => run(() => takeAction(p.id))}>
-              {p.courierName ? "Převzít od ostatního – rozvážím já" : "Rozvážím já"}
-            </button>
-          )
+          <>
+            {!p.pickedUp && (
+              <button className={`${btn} bg-gold text-ink hover:bg-gold-light`} disabled={pending} onClick={() => run(() => pickUpAction(p.id))}>
+                {pending ? "Pracuji…" : "Vyzvedl jsem v palírně"}
+              </button>
+            )}
+            {mine && !p.pickedUp && (
+              <button className={`${btn} border border-line text-cream hover:border-gold`} disabled={pending} onClick={() => run(() => releaseAction(p.id))}>
+                Už ji nevezu
+              </button>
+            )}
+            {!mine && (
+              <button className={`${btn} border border-line text-cream hover:border-gold`} disabled={pending} onClick={() => run(() => takeAction(p.id))}>
+                {p.courierName ? "Převzít od ostatního – rozvážím já" : "Rozvážím já (zatím nevyzvedávám)"}
+              </button>
+            )}
+          </>
         ) : (
           <div className="flex gap-2">
             <select className="flex-1 border border-line bg-ink px-2 py-2" value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : "")}>
@@ -146,7 +157,14 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
           </div>
         )}
 
-        {p.packeta ? (
+        {!isCourier && p.courierId && !p.pickedUp && (
+          <button className="w-full border border-gold px-4 py-2 text-gold-light disabled:opacity-40" disabled={pending} onClick={() => run(() => pickUpAction(p.id))}>
+            Potvrdit vyzvednutí za kurýra
+          </button>
+        )}
+        {!p.pickedUp ? (
+          <p className="text-sm text-muted">Předání zákazníkovi je možné po vyzvednutí v palírně.</p>
+        ) : p.packeta ? (
           <button className={`${btn} border border-ok/60 text-cream hover:bg-ok/20`} disabled={pending} onClick={() => run(() => handToCarrierAction(p.id), undefined, true)}>
             {pending ? "Pracuji…" : "Odvezeno na Zásilkovnu"}
           </button>

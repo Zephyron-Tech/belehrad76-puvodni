@@ -7,7 +7,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import { prisma } from "@/lib/db";
 import { checkPin, issueOrder, refuseOrder } from "@/lib/orders/handover";
-import { handToCarrier, releaseParcel, takeParcel } from "@/lib/orders/courier";
+import { handToCarrier, pickUpParcel, releaseParcel, takeParcel } from "@/lib/orders/courier";
 
 export type KuryrResult = { error?: string; ok?: string; verified?: boolean; alreadyDone?: boolean };
 
@@ -36,6 +36,19 @@ export async function takeAction(orderId: number, courierId?: number): Promise<K
     await takeParcel(Number(orderId), target, w.ctx);
     revalidatePath("/admin/kuryr");
     return { ok: "Zásilka je vaše." };
+  } catch (err) {
+    return fail(err, "Akce se nepodařila.");
+  }
+}
+
+/** „Vyzvedl jsem v palírně“ – teprve teď odejde zákazníkovi e-mail. */
+export async function pickUpAction(orderId: number): Promise<KuryrResult> {
+  const w = await who();
+  if (!w) return { error: NOT_LOGGED };
+  try {
+    await pickUpParcel(Number(orderId), w.s.role === "COURIER" ? w.s.userId : null, w.ctx);
+    revalidatePath("/admin/kuryr");
+    return { ok: "Vyzvednuto. Zákazník dostal e-mail." };
   } catch (err) {
     return fail(err, "Akce se nepodařila.");
   }

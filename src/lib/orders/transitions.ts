@@ -4,7 +4,7 @@ import { audit, type ActionContext } from "../audit";
 import { OutOfStockError, TransitionError } from "../errors";
 import { releaseStock, reserveStock } from "./stock";
 import { generatePin, isPinDelivery } from "./handover-pin";
-import { sendCancelledNotification, sendPaidNotifications, sendCourierAssignedNotification, sendShippedNotification } from "./notifications";
+import { sendCancelledNotification, sendPaidNotifications } from "./notifications";
 
 export { TransitionError };
 
@@ -157,17 +157,9 @@ export async function markShipped(
     return true;
   });
 
-  if (changed) {
-    // FAČR / vlastní kurýr: zákazník nedostane nic, dokud zásilku nepřevezme kurýr (u FAČR hned při automatickém přiřazení)
-    const afterShip = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { deliveryMethod: true, courierId: true } });
-    const send =
-      afterShip.deliveryMethod === "PICKUP" || afterShip.deliveryMethod === "SHIPPING"
-        ? afterShip.courierId
-          ? sendCourierAssignedNotification(orderId)
-          : Promise.resolve()
-        : sendShippedNotification(orderId);
-    await send.catch((err) => console.error("[mail] shipped notification failed", err));
-  }
+  // Zákazník dostane e-mail (PIN / „na cestě“) až ve chvíli, kdy kurýr zásilku fyzicky vyzvedne v palírně
+  // (courier.ts → pickUpParcel). Automatické přiřazení Natálii je jen předvyplnění.
+  void changed;
 }
 
 export async function markCompleted(orderId: number, ctx: ActionContext) {

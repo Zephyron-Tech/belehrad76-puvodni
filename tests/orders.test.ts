@@ -8,7 +8,7 @@ import { expireStaleOrders, retryPaidNotifications } from "@/lib/orders/expire";
 import { AppError, PaymentError, userMessage } from "@/lib/errors";
 import { startGopayPayment, syncGopayPayment } from "@/lib/orders/payments";
 import { eveningCsv } from "@/lib/exports";
-import { takeParcel } from "@/lib/orders/courier";
+import { pickUpParcel, takeParcel } from "@/lib/orders/courier";
 import { sentMailLog } from "@/lib/mail/transport";
 import { bottlesCheckout, boxStock, checkout, resetDb, setSetting } from "./helpers";
 
@@ -158,7 +158,7 @@ describe("objednávky a sklad", () => {
     expect(log[0]).toMatchObject({ fromStatus: "PENDING", toStatus: "PAID", source: "admin", actor: "JN", ip: "127.0.0.1" });
   });
 
-  it("odeslání kurýrem: zákazník nedostane nic, dokud zásilku nepřevezme kurýr; pak e-mail s PINem a lhůtou", async () => {
+  it("odeslání kurýrem: zákazník nedostane nic, dokud kurýr zásilku nevyzvedne v palírně; pak e-mail s PINem a lhůtou", async () => {
     const order = await createOrder(checkout(), null);
     await markPaid(order.id, admin);
     sentMailLog.length = 0;
@@ -170,7 +170,9 @@ describe("objednávky a sklad", () => {
 
     const courier = await prisma.adminUser.create({ data: { email: "k@kuryr.local", passwordHash: "x", totpSecret: "x", role: "COURIER", displayName: "K" } });
     await takeParcel(order.id, courier.id, admin);
-    await takeParcel(order.id, courier.id, admin);
+    expect(sentMailLog).toHaveLength(0); // přiřazení samo e-mail nespouští, jen fyzické vyzvednutí
+    await pickUpParcel(order.id, courier.id, admin);
+    await pickUpParcel(order.id, courier.id, admin).catch(() => {});
     expect(sentMailLog).toHaveLength(1);
     expect(sentMailLog[0].subject).toContain("doručeno během dvou dnů");
     expect(sentMailLog[0].text).toContain("PIN PRO PŘEVZETÍ");
@@ -179,7 +181,7 @@ describe("objednávky a sklad", () => {
     expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("COMPLETED");
   });
 
-  it("osobní převzetí (FAČR): bez kurýra se nic neposílá, po přiřazení e-mail s PINem", async () => {
+  it("osobní převzetí (FAČR): bez vyzvednutí se nic neposílá, po vyzvednutí e-mail s PINem", async () => {
     const order = await createOrder(checkout({ deliveryMethod: "PICKUP", address: undefined }), null);
     await markPaid(order.id, admin);
     sentMailLog.length = 0;
@@ -187,6 +189,8 @@ describe("objednávky a sklad", () => {
     expect(sentMailLog).toHaveLength(0);
     const courier = await prisma.adminUser.create({ data: { email: "n@kuryr.local", passwordHash: "x", totpSecret: "x", role: "COURIER", displayName: "N" } });
     await takeParcel(order.id, courier.id, admin);
+    expect(sentMailLog).toHaveLength(0);
+    await pickUpParcel(order.id, courier.id, admin);
     expect(sentMailLog[0].subject).toContain("doručeno během dvou dnů");
   });
 
