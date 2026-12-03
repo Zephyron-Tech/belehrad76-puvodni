@@ -56,9 +56,12 @@ export const env = {
       secure: read("SMTP_SECURE") === "true",
     };
   },
-  /** SENDING_EMAILS=false vypne odesílání všech e-mailů (např. testování na Vercelu); bez nastavení = true. */
+  /**
+   * SENDING_EMAILS=false vypne odesílání všech e-mailů (např. testování na Vercelu). Bez nastavení = true,
+   * kromě lokálního vývoje (`next dev`): tam se e-maily neposílají, dokud není výslovně SENDING_EMAILS=true.
+   */
   get sendingEmails() {
-    return !/^(false|0|no|off)$/i.test(read("SENDING_EMAILS", "true"));
+    return !/^(false|0|no|off)$/i.test(read("SENDING_EMAILS", process.env.NODE_ENV === "development" ? "false" : "true"));
   },
   /** PIN webu nastavený prostředím (přebije site.pin z databáze); „off“ = bez PINu. Viz effectivePin. */
   get sitePin() {
