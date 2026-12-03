@@ -9,14 +9,14 @@ export default async function KuryrLayout({ children }: { children: React.ReactN
   return (
     <>
       <header className="border-b border-line bg-panel">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <span className="font-serif font-bold tracking-[0.12em] text-gold">KURÝR · {session.name}</span>
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-3 py-2">
+          <span className="font-serif text-sm font-bold tracking-[0.1em] text-gold">KURÝR · {session.name}</span>
           <form action={logoutAction}>
-            <button className="border border-line px-3 py-1.5 text-sm text-cream hover:border-gold">Odhlásit</button>
+            <button className="border border-line px-2.5 py-1 text-xs text-cream hover:border-gold">Odhlásit</button>
           </form>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-3xl px-3 py-3">{children}</main>
     </>
   );
 }

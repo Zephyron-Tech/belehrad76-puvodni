@@ -41,13 +41,13 @@ export default async function KuryrPage() {
   const others = parcels.filter((p) => p.courierId && p.courierId !== me.userId);
   const isCourier = me.role === "COURIER";
   const section = (title: string, list: Parcel[], hint?: string) => (
-    <section className="mt-8">
-      <h2 className="font-serif text-xl font-bold text-gold">
+    <section className="mt-5">
+      <h2 className="font-serif text-base font-bold text-gold">
         {title} <span className="text-muted">({list.length})</span>
       </h2>
-      {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
-      <div className="mt-3 space-y-4">
-        {list.length === 0 && <p className="border border-line p-4 text-muted">Nic.</p>}
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+      <div className="mt-2 space-y-2">
+        {list.length === 0 && <p className="border border-line p-2 text-sm text-muted">Nic.</p>}
         {list.map((p) => (
           <ParcelCard key={p.id} parcel={p} isCourier={isCourier} meId={me.userId} couriers={couriers.filter((c) => c.active).map((c) => ({ id: c.id, name: c.displayName ?? c.email }))} />
         ))}
@@ -57,8 +57,8 @@ export default async function KuryrPage() {
 
   return (
     <div>
-      <h1 className="font-serif text-3xl font-bold text-gold">Zásilky v palírně</h1>
-      <p className="mt-1 text-sm text-muted">Zásilky připravené na palírně: FAČR, rozvoz kurýrem a balíky na Zásilkovnu. Vezměte si ty, které vezete („Rozvážím já“).</p>
+      <h1 className="font-serif text-xl font-bold text-gold">Zásilky v palírně</h1>
+      <p className="mt-0.5 text-xs text-muted">Zásilky připravené na palírně: FAČR, rozvoz kurýrem a balíky na Zásilkovnu. Vezměte si ty, které vezete („Rozvážím já“).</p>
       {section("Nepřiřazené", free, "Nikdo si je zatím nevzal.")}
       {isCourier ? section("Moje zásilky", mine) : null}
       {isCourier ? section("U ostatních kurýrů", others) : section("S kurýrem", [...mine, ...others])}
