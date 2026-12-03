@@ -24,13 +24,17 @@ export const DEFAULT_WARNING_EMAIL = "info@belehrad76.cz";
 
 /** Zásilky, které vozí kurýr: FAČR, rozvoz kurýrem a odvoz balíků na Zásilkovnu (podací místo) */
 export const COURIER_DELIVERIES = ["PICKUP", "SHIPPING", "PACKETA"] as const;
-/** Na FAČR a na Zásilkovnu se kurýr přiřazuje automaticky (Natálie) */
+/** Na FAČR (kurýr s příznakem autoFacr) a na Zásilkovnu (autoPacketa) se kurýr přiřazuje automaticky */
 const AUTO_DELIVERIES = ["PICKUP", "PACKETA"] as const;
 
+/** Příznak kurýra, který automaticky bere zásilky daného způsobu doručení */
+export const autoFlagFor = (delivery: string) => (delivery === "PICKUP" ? ("autoFacr" as const) : delivery === "PACKETA" ? ("autoPacketa" as const) : null);
+
 export const DEFAULT_COURIERS = [
-  { name: "Natálie", login: "natalie", autoFacr: true },
-  { name: "Kukula", login: "kukula", autoFacr: false },
-  { name: "Honza", login: "honza", autoFacr: false },
+  { name: "Natálie", login: "natalie", autoPacketa: true },
+  { name: "Jan Kukula", login: "jan.kukula" },
+  { name: "Jan Prudek", login: "jan.prudek" },
+  { name: "Václav Tichý", login: "vaclav.tichy", autoFacr: true },
 ];
 
 const emailFor = (login: string) => `${login.trim().toLowerCase()}@kuryr.local`;
@@ -41,17 +45,27 @@ export async function listCouriers() {
   return prisma.adminUser.findMany({
     where: { role: "COURIER" },
     orderBy: { id: "asc" },
-    select: { id: true, email: true, displayName: true, active: true, autoFacr: true, lastLoginAt: true },
+    select: { id: true, email: true, displayName: true, active: true, autoFacr: true, autoPacketa: true, lastLoginAt: true },
   });
 }
 
+const PASSWORD_WORDS = [
+  "gol", "pohar", "titul", "finale", "penalta", "brankar", "kapitan", "stadion", "derby", "lavicka",
+  "kopacka", "trenink", "tribuna", "branka", "rohovy", "sestava", "hvizdak", "vitezny", "slivovice", "belehrad",
+  "evropa", "panenka", "viktor", "nehoda", "dribling", "smecovat", "obrana", "utok", "remiza", "nahrada",
+  "medaile", "fanousek", "zapas", "sezona", "liga", "rozhodci", "volej", "centr", "pas", "klub",
+];
+
+/** Zapamatovatelné heslo ve tvaru „Gol-Pohar-4817“ (dvě slova bez diacritiky a čtyřčíslí; z mobilu se dobře píše). */
 export function generateCourierPassword() {
-  // 12 znaků bez zaměnitelných (0/O, 1/l/I), dobře čitelné z mobilu
-  const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  return Array.from(crypto.randomBytes(12), (b) => alphabet[b % alphabet.length]).join("");
+  const word = () => {
+    const w = PASSWORD_WORDS[crypto.randomInt(PASSWORD_WORDS.length)];
+    return w[0].toUpperCase() + w.slice(1);
+  };
+  return `${word()}-${word()}-${crypto.randomInt(1000, 10000)}`;
 }
 
-export async function createCourier(input: { name: string; login: string; password?: string; autoFacr?: boolean }, ctx: ActionContext) {
+export async function createCourier(input: { name: string; login: string; password?: string; autoFacr?: boolean; autoPacketa?: boolean }, ctx: ActionContext) {
   const name = input.name.trim();
   const login = input.login.trim().toLowerCase();
   if (!name) throw new CourierError("Vyplňte jméno kurýra.");
@@ -68,14 +82,16 @@ export async function createCourier(input: { name: string; login: string; passwo
       role: "COURIER",
       displayName: name,
       autoFacr: !!input.autoFacr,
+      autoPacketa: !!input.autoPacketa,
     },
   });
   if (input.autoFacr) await prisma.adminUser.updateMany({ where: { role: "COURIER", autoFacr: true, id: { not: user.id } }, data: { autoFacr: false } });
+  if (input.autoPacketa) await prisma.adminUser.updateMany({ where: { role: "COURIER", autoPacketa: true, id: { not: user.id } }, data: { autoPacketa: false } });
   await audit({ action: "courier_created", detail: name }, ctx);
   return { id: user.id, name, login, password };
 }
 
-/** Výchozí 3 kurýři; už existující se přeskočí. Vrací jen nově založené (s heslem, které se zobrazí jednou). */
+/** Výchozí 4 kurýři (Natálie – Zásilkovna, Václav Tichý – FAČR); už existující se přeskočí. Vrací jen nově založené (s heslem, které se zobrazí jednou). */
 export async function seedDefaultCouriers(ctx: ActionContext) {
   const created = [];
   for (const c of DEFAULT_COURIERS) {
@@ -98,7 +114,7 @@ export async function resetCourierPassword(id: number, ctx: ActionContext) {
 }
 
 export async function setCourierActive(id: number, active: boolean, ctx: ActionContext) {
-  const res = await prisma.adminUser.updateMany({ where: { id, role: "COURIER" }, data: { active, ...(active ? {} : { autoFacr: false }) } });
+  const res = await prisma.adminUser.updateMany({ where: { id, role: "COURIER" }, data: { active, ...(active ? {} : { autoFacr: false, autoPacketa: false }) } });
   if (res.count !== 1) throw new CourierError("Kurýr neexistuje.");
   if (!active) {
     await prisma.adminSession.deleteMany({ where: { userId: id } });
@@ -110,13 +126,22 @@ export async function setCourierActive(id: number, active: boolean, ctx: ActionC
 
 /** Kurýr, kterému se automaticky přiřazují zásilky na FAČR (jen jeden). */
 export async function setAutoFacr(id: number, ctx: ActionContext) {
+  await setAutoCourier(id, "autoFacr", ctx);
+}
+
+/** Kurýr, kterému se automaticky přiřazují balíky na Zásilkovnu (jen jeden). */
+export async function setAutoPacketa(id: number, ctx: ActionContext) {
+  await setAutoCourier(id, "autoPacketa", ctx);
+}
+
+async function setAutoCourier(id: number, flag: "autoFacr" | "autoPacketa", ctx: ActionContext) {
   const user = await prisma.adminUser.findFirst({ where: { id, role: "COURIER", active: true } });
   if (!user) throw new CourierError("Kurýr neexistuje nebo je vypnutý.");
   await prisma.$transaction([
-    prisma.adminUser.updateMany({ where: { role: "COURIER", autoFacr: true }, data: { autoFacr: false } }),
-    prisma.adminUser.update({ where: { id }, data: { autoFacr: true } }),
+    prisma.adminUser.updateMany({ where: { role: "COURIER", [flag]: true }, data: { [flag]: false } }),
+    prisma.adminUser.update({ where: { id }, data: { [flag]: true } }),
   ]);
-  await audit({ action: "courier_auto_facr", detail: user.displayName }, ctx);
+  await audit({ action: flag === "autoFacr" ? "courier_auto_facr" : "courier_auto_packeta", detail: user.displayName }, ctx);
   await autoAssignFacr();
 }
 
@@ -153,15 +178,22 @@ export async function parcelsAtDistillery() {
   });
 }
 
-/** Zásilky na FAČR a Zásilkovnu bez kurýra přiřadí kurýrovi s „autoFacr“ (Natálie). Bezpečné volat opakovaně. Vrací počet přiřazených. */
+/**
+ * Zásilky bez kurýra přiřadí automaticky: FAČR kurýrovi s příznakem „autoFacr“ (Václav Tichý), balíky Zásilkovny
+ * kurýrovi s „autoPacketa“ (Natálie). Bezpečné volat opakovaně. Vrací počet přiřazených.
+ */
 export async function autoAssignFacr(): Promise<number> {
-  const courier = await prisma.adminUser.findFirst({ where: { role: "COURIER", active: true, autoFacr: true }, select: { id: true } });
-  if (!courier) return 0;
-  const waiting = await prisma.order.findMany({ where: { ...parcelWhere, deliveryMethod: { in: [...AUTO_DELIVERIES] }, courierId: null }, select: { id: true } });
   let assigned = 0;
-  for (const { id } of waiting) {
-    const res = await prisma.order.updateMany({ where: { id, courierId: null, status: "SHIPPED" }, data: { courierId: courier.id, courierAssignedAt: new Date() } });
-    if (res.count === 1) assigned++;
+  for (const delivery of AUTO_DELIVERIES) {
+    const flag = autoFlagFor(delivery);
+    if (!flag) continue;
+    const courier = await prisma.adminUser.findFirst({ where: { role: "COURIER", active: true, [flag]: true }, select: { id: true } });
+    if (!courier) continue;
+    const waiting = await prisma.order.findMany({ where: { ...parcelWhere, deliveryMethod: delivery, courierId: null }, select: { id: true } });
+    for (const { id } of waiting) {
+      const res = await prisma.order.updateMany({ where: { id, courierId: null, status: "SHIPPED" }, data: { courierId: courier.id, courierAssignedAt: new Date() } });
+      if (res.count === 1) assigned++;
+    }
   }
   return assigned;
 }

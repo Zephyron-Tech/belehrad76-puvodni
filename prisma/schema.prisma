@@ -332,6 +332,8 @@ model AdminUser {
   active         Boolean   @default(true)
   /// Zásilky na FAČR se automaticky přiřazují tomuto kurýrovi
   autoFacr       Boolean   @default(false)
+  /// Kurýr, kterému se automaticky přiřazují balíky na Zásilkovnu (jen jeden)
+  autoPacketa    Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

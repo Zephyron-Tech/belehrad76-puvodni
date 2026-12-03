@@ -15,7 +15,7 @@ import { AppError, userMessage } from "@/lib/errors";
 import { createPacketsForOrder } from "@/lib/packeta";
 import { backfillPins, issueNewPin, rotateHandoverToken, unlockHandover } from "@/lib/orders/handover";
 import { confirmChecked, createShipment, effectivePackStatus, handOver, markLabelPrinted, resolveUncertain } from "@/lib/orders/fulfillment";
-import { createCourier, resetCourierPassword, seedDefaultCouriers, setAutoFacr, setCourierActive } from "@/lib/orders/courier";
+import { createCourier, resetCourierPassword, seedDefaultCouriers, setAutoFacr, setAutoPacketa, setCourierActive } from "@/lib/orders/courier";
 import { resolveVerification } from "@/lib/orders/transfer-verify";
 import { editOrder } from "@/lib/orders/edit";
 import { orderBalanceCzk, refundOverpayment, settleBalanceManually, startSupplementPayment } from "@/lib/orders/payments";
@@ -339,6 +339,11 @@ export async function courierAdminAction(_: ActionState, form: FormData): Promis
         await setAutoFacr(id, ctx);
         revalidatePath("/admin/kuryri");
         return { ok: "Zásilky na FAČR se budou přiřazovat tomuto kurýrovi." };
+      case "packeta":
+        if (!Number.isInteger(id)) return { error: "Neplatný požadavek." };
+        await setAutoPacketa(id, ctx);
+        revalidatePath("/admin/kuryri");
+        return { ok: "Balíky na Zásilkovnu se budou přiřazovat tomuto kurýrovi." };
       default:
         return { error: "Neplatný požadavek." };
     }

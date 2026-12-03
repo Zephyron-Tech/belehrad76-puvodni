@@ -18,7 +18,7 @@ export default async function CouriersPage() {
         <Link href="/admin/kuryr" className="underline underline-offset-2">
           přehled zásilek v palírně
         </Link>
-        . Zásilky na FAČR se automaticky přiřazují kurýrovi označenému „FAČR“. Zásilka v palírně déle než 2 dny bez kurýra spustí e-mailové varování
+        . Zásilky na FAČR se automaticky přiřazují kurýrovi označenému „FAČR“ (Václav Tichý), balíky Zásilkovny kurýrovi označenému „Zásilkovna“ (Natálie). Zásilka v palírně déle než 2 dny bez kurýra spustí e-mailové varování
         na {mail} (každých 8 hodin).
       </p>
       <CourierAdmin
@@ -28,6 +28,7 @@ export default async function CouriersPage() {
           login: c.email.replace(/@kuryr\.local$/, ""),
           active: c.active,
           autoFacr: c.autoFacr,
+          autoPacketa: c.autoPacketa,
           lastLogin: c.lastLoginAt ? formatDateTime(c.lastLoginAt) : null,
         }))}
       />

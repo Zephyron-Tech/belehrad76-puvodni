@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { courierAdminAction, type ActionState } from "../../actions";
 
-export type CourierRow = { id: number; name: string; login: string; active: boolean; autoFacr: boolean; lastLogin: string | null };
+export type CourierRow = { id: number; name: string; login: string; active: boolean; autoFacr: boolean; autoPacketa: boolean; lastLogin: string | null };
 
 const btn = "border border-gold px-3 py-2 text-sm text-gold-light hover:bg-gold hover:text-ink disabled:opacity-40";
 const input = "border border-line bg-ink px-3 py-2 text-cream focus:border-gold focus:outline-none";
@@ -35,7 +35,7 @@ export function CourierAdmin({ rows }: { rows: CourierRow[] }) {
         <div className="mb-6 border border-line p-4">
           <p>Zatím nejsou žádní kurýři.</p>
           <button className={`${btn} mt-3`} disabled={pending} onClick={() => run({ what: "seed" })}>
-            Založit výchozí kurýry (Natálie, Kukula, Honza)
+            Založit výchozí kurýry (Natálie, Jan Kukula, Jan Prudek, Václav Tichý)
           </button>
         </div>
       )}
@@ -49,6 +49,7 @@ export function CourierAdmin({ rows }: { rows: CourierRow[] }) {
                 <th className="px-3 py-2 font-medium">Přihlášení</th>
                 <th className="px-3 py-2 font-medium">Naposledy</th>
                 <th className="px-3 py-2 font-medium">FAČR</th>
+                <th className="px-3 py-2 font-medium">Zásilkovna</th>
                 <th className="px-3 py-2 font-medium" />
               </tr>
             </thead>
@@ -66,6 +67,15 @@ export function CourierAdmin({ rows }: { rows: CourierRow[] }) {
                       "▲ ano"
                     ) : (
                       <button className="underline underline-offset-2 disabled:opacity-40" disabled={pending || !c.active} onClick={() => run({ what: "facr", id: String(c.id) })}>
+                        nastavit
+                      </button>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    {c.autoPacketa ? (
+                      "■ ano"
+                    ) : (
+                      <button className="underline underline-offset-2 disabled:opacity-40" disabled={pending || !c.active} onClick={() => run({ what: "packeta", id: String(c.id) })}>
                         nastavit
                       </button>
                     )}

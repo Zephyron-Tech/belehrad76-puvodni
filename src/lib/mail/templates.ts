@@ -440,21 +440,23 @@ ${button(opts.orderUrl, "Stav objednávky")}`,
  */
 export function courierAssignedMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
   const pickup = order.deliveryMethod === "PICKUP";
-  const title = `Objednávka ${order.number}: zboží bude doručeno během dvou dnů`;
+  // FAČR: zásilku z palírny vyzvedl kurýr na FAČR, takže je tam k dispozici k převzetí
+  const title = pickup ? `Objednávka ${order.number} je k dispozici na FAČR` : `Objednávka ${order.number}: zboží bude doručeno během dvou dnů`;
+  const status = pickup ? "Objednávka je k dispozici na FAČR" : "Zboží bude doručeno během dvou dnů";
   const lead = pickup
-    ? "O vaši objednávku se postaral kurýr. Zboží bude doručeno do místa osobního převzetí během dvou dnů."
+    ? "Vaše objednávka je k dispozici k osobnímu převzetí na FAČR. Při převzetí sdělte obsluze PIN níže."
     : "O vaši objednávku se postaral kurýr. Zboží vám bude doručeno během dvou dnů.";
   const html = layout(
     settings,
     title,
-    `${statusBlock("neutral", "Zboží bude doručeno během dvou dnů", `Objednávka č. ${order.number}`)}
+    `${statusBlock("neutral", status, `Objednávka č. ${order.number}`)}
 ${para(lead, { center: true })}
 ${deliveryBlock(order, settings)}
 ${pinBlock(order, pickup ? "pickup" : "courier")}
 ${button(opts.orderUrl, "Stav objednávky")}`,
-    `Objednávka ${order.number}: zboží bude doručeno během dvou dnů.`,
+    `${title}.`,
   );
-  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM DVOU DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n\nStav objednávky: ${opts.orderUrl}\n`;
+  const text = `${status.toUpperCase()}\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }
 

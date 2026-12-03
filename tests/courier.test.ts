@@ -38,22 +38,28 @@ describe("Kurýři", () => {
 
   it("výchozí kurýři se založí jednou, hesla jsou vygenerovaná", async () => {
     const first = await seedDefaultCouriers(admin);
-    expect(first.map((c) => c.name)).toEqual(["Natálie", "Kukula", "Honza"]);
-    expect(new Set(first.map((c) => c.password)).size).toBe(3);
+    expect(first.map((c) => c.name)).toEqual(["Natálie", "Jan Kukula", "Jan Prudek", "Václav Tichý"]);
+    expect(first.map((c) => c.login)).toEqual(["natalie", "jan.kukula", "jan.prudek", "vaclav.tichy"]);
+    expect(new Set(first.map((c) => c.password)).size).toBe(4);
+    // zapamatovatelná hesla ve tvaru Slovo-Slovo-1234
+    expect(first.every((c) => /^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}$/.test(c.password))).toBe(true);
     expect(await seedDefaultCouriers(admin)).toHaveLength(0);
-    expect(await prisma.adminUser.count({ where: { role: "COURIER", autoFacr: true } })).toBe(1);
+    expect((await prisma.adminUser.findUniqueOrThrow({ where: { email: "vaclav.tichy@kuryr.local" } })).autoFacr).toBe(true);
+    expect((await prisma.adminUser.findUniqueOrThrow({ where: { email: "natalie@kuryr.local" } })).autoPacketa).toBe(true);
   });
 
-  it("zásilka na FAČR jde automaticky Natálii, kurýrní zásilka zůstane bez kurýra", async () => {
-    const [nat] = await seedDefaultCouriers(admin);
+  it("zásilka na FAČR jde automaticky Václavu Tichému, kurýrní zásilka zůstane bez kurýra", async () => {
+    const [, , , nat] = await seedDefaultCouriers(admin);
     sentMailLog.length = 0;
     const facr = await ready("PICKUP");
     const kur = await ready("SHIPPING");
     expect((await get(facr.id)).courierId).toBe(nat.id);
     // automatické přiřazení je jen předvyplnění: e-mail s PINem odejde až po fyzickém vyzvednutí v palírně
-    expect(sentMailLog.filter((m) => /dvou dnů/.test(m.subject))).toHaveLength(0);
-    await pickUpParcel(facr.id, nat.id, { source: "courier", actor: "Natálie" });
-    expect(sentMailLog.filter((m) => /dvou dnů/.test(m.subject))).toHaveLength(1);
+    expect(sentMailLog.filter((m) => /k dispozici na FAČR/.test(m.subject))).toHaveLength(0);
+    await pickUpParcel(facr.id, nat.id, { source: "courier", actor: "Václav" });
+    const mails = sentMailLog.filter((m) => /k dispozici na FAČR/.test(m.subject));
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain("PIN PRO PŘEVZETÍ");
     expect((await get(facr.id)).courierPickedUpAt).not.toBeNull();
     expect((await get(kur.id)).courierId).toBeNull();
   });
@@ -61,7 +67,7 @@ describe("Kurýři", () => {
   it("starší zásilky na FAČR bez kurýra se doplní (autoAssignFacr)", async () => {
     const facr = await ready("PICKUP");
     expect((await get(facr.id)).courierId).toBeNull();
-    const [nat] = await seedDefaultCouriers(admin);
+    const [, , , nat] = await seedDefaultCouriers(admin);
     expect(await autoAssignFacr()).toBe(1);
     expect((await get(facr.id)).courierId).toBe(nat.id);
   });

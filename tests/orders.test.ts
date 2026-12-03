@@ -191,7 +191,7 @@ describe("objednávky a sklad", () => {
     await takeParcel(order.id, courier.id, admin);
     expect(sentMailLog).toHaveLength(0);
     await pickUpParcel(order.id, courier.id, admin);
-    expect(sentMailLog[0].subject).toContain("doručeno během dvou dnů");
+    expect(sentMailLog[0].subject).toContain("k dispozici na FAČR");
   });
 
   it("zrušení vrátí box na sklad", async () => {
