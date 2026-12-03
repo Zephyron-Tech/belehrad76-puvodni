@@ -116,7 +116,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
         ) : !p.courierName ? (
           <span className="text-warn">Bez kurýra</span>
         ) : null}
-        {p.pickedUp && <span className="text-ok">{showCourier ? " · " : ""}vyzvednuto {p.pickedUpAt}</span>}
+        {p.pickedUp && <span className="text-ok">{showCourier ? " · " : ""}vyzvednuto v palírně {p.pickedUpAt}</span>}
       </p>
       {p.stale && <p role="alert" className="mt-1 text-xs font-semibold text-warn">Přes 2 dny v palírně bez kurýra!</p>}
       {p.refused && <p className="mt-1 text-xs text-danger">Vydání odmítnuto (např. není 18+) – řeší administrátor.</p>}
@@ -133,7 +133,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
           <>
             {!p.pickedUp && (
               <button className={primary} disabled={pending} onClick={() => run(() => pickUpAction(p.id))}>
-                {pending ? "Pracuji…" : "Vyzvedl jsem"}
+                {pending ? "Pracuji…" : "Vyzvedl jsem v palírně"}
               </button>
             )}
             {mine && !p.pickedUp && (
@@ -162,7 +162,7 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
             </button>
             {p.courierId && !p.pickedUp && (
               <button className="border border-gold px-3 py-2 text-sm text-gold-light disabled:opacity-40" disabled={pending} onClick={() => run(() => pickUpAction(p.id))}>
-                Vyzvednuto
+                Vyzvednuto v palírně
               </button>
             )}
           </div>
@@ -173,8 +173,8 @@ export function ParcelCard({ parcel: p, isCourier, meId, couriers }: { parcel: P
             {pending ? "Pracuji…" : "Odvezeno na Zásilkovnu"}
           </button>
         ) : !open ? (
-          <button className={ghost} disabled={p.locked || !p.hasPin} onClick={() => setOpen(true)}>
-            {p.hasPin ? "Předat (PIN)" : "Chybí PIN"}
+          <button className={`${primary} w-full`} disabled={p.locked || !p.hasPin} onClick={() => setOpen(true)}>
+            {p.hasPin ? "Předat zákazníkovi (PIN)" : "Chybí PIN"}
           </button>
         ) : null}
       </div>
