@@ -205,11 +205,12 @@ describe("MAIL_ALLOW_ONLY", () => {
     try {
       sentMailLog.length = 0;
       await sendMail({ to: "cizi@example.com", subject: "Cizí", html: "<p>x</p>", text: "x" });
-      expect(sentMailLog).toHaveLength(0);
+      expect(sentMailLog.filter((m) => m.subject === "Cizí")).toHaveLength(0);
       await sendMail({ to: "cizi@example.com, moje@example.com", cc: "dalsi@example.com", subject: "Moje", html: "<p>x</p>", text: "x" });
-      expect(sentMailLog).toHaveLength(1);
-      expect(sentMailLog[0].to).toBe("moje@example.com");
-      expect(sentMailLog[0].cc).toBeUndefined();
+      const mine = sentMailLog.filter((m) => m.subject === "Moje");
+      expect(mine).toHaveLength(1);
+      expect(mine[0].to).toBe("moje@example.com");
+      expect(mine[0].cc).toBeUndefined();
     } finally {
       delete process.env.MAIL_ALLOW_ONLY;
     }
