@@ -19,12 +19,12 @@ export default async function ExpedicePage() {
 
   const [queue, sent] = await Promise.all([
     prisma.order.findMany({
-      where: { status: "PAID", deliveryMethod: { in: ["PACKETA", "SHIPPING"] }, anonymizedAt: null },
+      where: { status: "PAID", deliveryMethod: { in: ["PACKETA", "SHIPPING", "PICKUP"] }, anonymizedAt: null },
       include: { items: true },
       orderBy: { paidAt: "asc" },
     }),
     prisma.order.findMany({
-      where: { status: "SHIPPED", shippedAt: { gte: new Date(Date.now() - 7 * 24 * 3_600_000) }, deliveryMethod: { in: ["PACKETA", "SHIPPING"] } },
+      where: { status: "SHIPPED", shippedAt: { gte: new Date(Date.now() - 7 * 24 * 3_600_000) }, deliveryMethod: { in: ["PACKETA", "SHIPPING", "PICKUP"] } },
       select: { id: true, number: true, firstName: true, lastName: true, shippedAt: true, deliveryMethod: true, packetaBarcodes: true, trackingNumber: true },
       orderBy: { shippedAt: "desc" },
       take: 30,
@@ -35,11 +35,14 @@ export default async function ExpedicePage() {
     id: o.id,
     number: o.number,
     customer: `${o.firstName} ${o.lastName}`,
-    delivery: o.deliveryMethod as "PACKETA" | "SHIPPING",
+    delivery: o.deliveryMethod as "PACKETA" | "SHIPPING" | "PICKUP",
+    phone: o.phone,
     destination:
       o.deliveryMethod === "PACKETA"
         ? [o.packetaPointName, o.packetaPointAddress].filter(Boolean).join(", ")
-        : [o.street, `${o.zip ?? ""} ${o.city ?? ""}`.trim()].filter(Boolean).join(", "),
+        : o.deliveryMethod === "PICKUP"
+          ? `Osobní převzetí – ${settings.str("pickup.address")}`
+          : [o.street, `${o.zip ?? ""} ${o.city ?? ""}`.trim()].filter(Boolean).join(", "),
     items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, type: i.type })),
     note: o.note,
     status: effectivePackStatus(o),
@@ -87,9 +90,14 @@ export default async function ExpedicePage() {
                 {o.firstName} {o.lastName} <span className="text-muted">· {o.shippedAt ? formatDateTime(o.shippedAt) : ""}</span>
               </span>
               <span className="flex items-center gap-3">
-                <span className="font-mono text-xs text-muted">{o.deliveryMethod === "PACKETA" ? o.packetaBarcodes.join(", ") : o.trackingNumber}</span>
-                {o.deliveryMethod === "PACKETA" && o.packetaBarcodes.length > 0 && (
-                  <a href={`/admin/zasilkovna/stitek/${o.id}`} target="_blank" rel="noreferrer" className="text-gold-light underline underline-offset-2">
+                <span className="font-mono text-xs text-muted">{o.deliveryMethod === "PACKETA" ? o.packetaBarcodes.join(", ") : o.deliveryMethod === "PICKUP" ? "FAČR" : (o.trackingNumber ?? "Kurýr")}</span>
+                {(o.deliveryMethod !== "PACKETA" || o.packetaBarcodes.length > 0) && (
+                  <a
+                    href={o.deliveryMethod === "PACKETA" ? `/admin/zasilkovna/stitek/${o.id}` : `/admin/expedice/stitek/${o.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-gold-light underline underline-offset-2"
+                  >
                     štítek
                   </a>
                 )}

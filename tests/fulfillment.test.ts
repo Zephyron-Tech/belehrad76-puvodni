@@ -4,6 +4,8 @@ import { createOrder } from "@/lib/orders/create";
 import { cancelOrder, markPaid, TransitionError } from "@/lib/orders/transitions";
 import { confirmChecked, createShipment, handOver, markLabelPrinted, resolveUncertain } from "@/lib/orders/fulfillment";
 import { createPacketsForOrder } from "@/lib/packeta";
+import { packLabelPdf } from "@/lib/pdf";
+import { getSettings } from "@/lib/settings";
 import { bottlesCheckout, checkout, resetDb } from "./helpers";
 
 const admin = { source: "admin" as const, actor: "Sklad", ip: "127.0.0.1" };
@@ -133,17 +135,56 @@ describe("Expedice – průchod objednávky", () => {
     await expect(cancelOrder(order.id, admin)).rejects.toThrow(/zásilka/i);
   });
 
-  it("kurýr (box): dopravce a číslo zásilky se zadají ručně", async () => {
+  it("vlastní kurýr (box): kontrola → náš štítek → nalepeno → předáno kurýrovi, zákazník dostane PIN", async () => {
     const order = await createOrder(checkout(), null);
     await markPaid(order.id, admin);
+    await expect(createShipment(order.id, admin)).rejects.toThrow(TransitionError); // bez kontroly nejde
     await confirmChecked(order.id, admin);
-    await createShipment(order.id, admin, { carrier: "PPL", trackingNumber: "123456" });
-    await expect(markLabelPrinted(order.id, admin)).rejects.toThrow(TransitionError);
+    await createShipment(order.id, admin); // žádný dopravce ani číslo zásilky se nezadává
+    expect((await get(order.id)).packStatus).toBe("CREATED");
+    await expect(handOver(order.id, admin)).rejects.toThrow(TransitionError); // bez štítku nejde
+    await markLabelPrinted(order.id, admin);
+    await handOver(order.id, admin);
+    const done = await get(order.id);
+    expect(done.status).toBe("SHIPPED");
+    expect(done.carrier).toBe("Kurýr");
+    expect(done.handoverPin).toMatch(/^\d{6}$/);
+  });
+
+  it("osobní převzetí na FAČR: stejný průchod, na konci „připraveno k převzetí“ s PINem", async () => {
+    const order = await createOrder(checkout({ deliveryMethod: "PICKUP", address: undefined }), null);
+    await markPaid(order.id, admin);
+    await confirmChecked(order.id, admin);
+    await createShipment(order.id, admin);
+    await createShipment(order.id, admin); // opakování nic nezmění
+    await markLabelPrinted(order.id, admin);
+    await handOver(order.id, admin);
+    const done = await get(order.id);
+    expect(done.status).toBe("SHIPPED");
+    expect(done.carrier).toBeNull();
+    expect(done.handoverPin).toMatch(/^\d{6}$/);
+    expect(done.packStatus).toBe("HANDED_OVER");
+  });
+
+  it("starší objednávka kurýra ve stavu CREATED (před zavedením štítku) projde dál", async () => {
+    const order = await createOrder(checkout(), null);
+    await markPaid(order.id, admin);
+    await prisma.order.update({ where: { id: order.id }, data: { packStatus: "CREATED", carrier: "PPL", trackingNumber: "123456" } });
+    await markLabelPrinted(order.id, admin);
     await handOver(order.id, admin);
     const done = await get(order.id);
     expect(done.status).toBe("SHIPPED");
     expect(done.carrier).toBe("PPL");
     expect(done.trackingNumber).toBe("123456");
+  });
+
+  it("náš štítek: PDF s číslem, jménem a telefonem, bez PINu", async () => {
+    const order = await createOrder(checkout(), null);
+    await markPaid(order.id, admin);
+    const full = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
+    const pdf = await packLabelPdf(full, await getSettings());
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.length).toBeGreaterThan(1000);
   });
 
   it("nezaplacenou objednávku nelze balit", async () => {

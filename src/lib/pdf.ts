@@ -252,3 +252,98 @@ export async function legalPagePdf(title: string, markdown: string, settings: Se
   }
   return Buffer.from(await pdf.save());
 }
+
+
+/** Zalomí text na řádky podle šířky (slova se nedělí; příliš dlouhé slovo se zkrátí). */
+function wrapLines(value: string, font: PDFFont, size: number, maxWidth: number, maxLines = 99): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of value.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (font.widthOfTextAtSize(next, size) <= maxWidth) {
+      line = next;
+    } else {
+      if (line) lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    const cut = lines.slice(0, maxLines);
+    cut[maxLines - 1] = `${cut[maxLines - 1]}…`;
+    return cut;
+  }
+  return lines;
+}
+
+/**
+ * Vlastní štítek na balík (A6): číslo objednávky, jméno a telefon příjemce, způsob předání a obsah.
+ * Používá se u osobního převzetí a vlastního kurýra (u Zásilkovny je štítek jejich). PIN se na štítek NEtiskne.
+ */
+export async function packLabelPdf(order: OrderWithItems, settings: Settings): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const fonts = await loadFonts();
+  const regular = await pdf.embedFont(fonts.regular, { subset: true });
+  const bold = await pdf.embedFont(fonts.bold, { subset: true });
+  pdf.setTitle(`Štítek – objednávka ${order.number}`);
+  pdf.setCreator("Mistři Evropy – Bělehrad 1976");
+
+  const W = 297.64; // A6 na výšku
+  const H = 419.53;
+  const page = pdf.addPage([W, H]);
+  const m = 18;
+  const inner = W - 2 * m;
+  let y = H - m;
+
+  page.drawRectangle({ x: 8, y: 8, width: W - 16, height: H - 16, borderColor: INK, borderWidth: 1.5 });
+  page.drawText("MISTŘI EVROPY · BĚLEHRAD 1976", { x: m, y: y - 10, font: bold, size: 10, color: GOLD });
+  y -= 34;
+
+  const big = `#${order.number}`;
+  const bigSize = Math.min(46, (inner / bold.widthOfTextAtSize(big, 46)) * 46);
+  page.drawText(big, { x: m, y: y - bigSize + 8, font: bold, size: bigSize, color: INK });
+  y -= bigSize + 10;
+
+  const method =
+    order.deliveryMethod === "PICKUP" ? "OSOBNÍ PŘEVZETÍ – FAČR" : order.deliveryMethod === "SHIPPING" ? "KURÝR – ROZVOZ" : DELIVERY_LABEL[order.deliveryMethod].toUpperCase();
+  page.drawRectangle({ x: m, y: y - 22, width: inner, height: 24, color: INK });
+  page.drawText(method, { x: m + 8, y: y - 15, font: bold, size: 11, color: rgb(1, 1, 1) });
+  y -= 42;
+
+  const line = (t: string, font: PDFFont, size: number, gap = 4) => {
+    for (const l of wrapLines(t, font, size, inner, 3)) {
+      page.drawText(l, { x: m, y: y - size, font, size, color: INK });
+      y -= size + gap;
+    }
+  };
+  line(`${order.firstName} ${order.lastName}`, bold, 16, 6);
+  line(`Tel.: ${order.phone}`, bold, 14, 6);
+  if (order.deliveryMethod === "SHIPPING") {
+    y -= 2;
+    line([order.street, `${formatZip(order.zip)} ${order.city ?? ""}`.trim()].filter(Boolean).join(", "), regular, 11, 4);
+  } else if (order.deliveryMethod === "PICKUP") {
+    y -= 2;
+    line(settings.str("pickup.address"), regular, 10, 4);
+  }
+
+  y -= 8;
+  page.drawLine({ start: { x: m, y }, end: { x: W - m, y }, thickness: 0.8, color: MUTED });
+  y -= 16;
+  page.drawText("OBSAH", { x: m, y: y - 8, font: bold, size: 8, color: MUTED });
+  y -= 18;
+  for (const it of order.items) {
+    if (y < 80) break;
+    line(`${it.quantity}× ${it.name}`, regular, 11, 3);
+  }
+
+  page.drawText("Obsahuje alkohol – předat jen osobě 18+ po ověření dokladu a PINu.", {
+    x: m,
+    y: m + 6,
+    font: regular,
+    size: 7.5,
+    color: MUTED,
+    maxWidth: inner,
+  });
+  return Buffer.from(await pdf.save());
+}
