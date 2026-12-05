@@ -236,6 +236,8 @@ describe("Export zásilek pro kurýry a e-mail FAČR", () => {
     expect(csv).toContain(b.number);
     expect(csv).toContain(a.handoverPin!);
     expect(csv).toContain(`${a.firstName} ${a.lastName}`);
+    expect(csv).toContain("FAČR");
+    expect(csv).toContain("Kurýr");
     expect(csv).not.toContain(unpaid.number);
   });
 

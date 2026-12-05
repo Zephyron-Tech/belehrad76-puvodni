@@ -45,7 +45,7 @@ export default async function ExportsPage() {
       <section className="mt-6 border border-line bg-panel p-5">
         <h2 className="font-serif text-xl font-bold text-cream">Zásilky pro kurýry</h2>
         <p className="mt-2 text-sm text-muted">
-          Všechny zásilky připravené v palírně pro kurýry (FAČR, rozvoz, odvoz na Zásilkovnu): číslo objednávky, PIN a jméno odběratele.
+          Všechny zásilky připravené v palírně pro kurýry: číslo objednávky, PIN, jméno odběratele a instituce (Kurýr / Zásilkovna / FAČR).
         </p>
         <form action="/admin/export/kuryri" method="get" className="mt-4">
           <button className="bg-gold px-4 py-2 text-sm font-bold text-ink hover:bg-gold-light">Stáhnout CSV</button>
