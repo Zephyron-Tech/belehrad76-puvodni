@@ -256,4 +256,15 @@ describe("Export zásilek pro kurýry a e-mail FAČR", () => {
     }
     expect(m.text).toContain("+420 733 599 663");
   });
+
+  it("CSV obsahuje i zásilky ve stavu „Vyzvedl jsem v palírně“", async () => {
+    const { courierParcelsCsv } = await import("@/lib/exports");
+    const c = await createCourier({ name: "Kuk", login: "kuk", password: "heslo1234" }, admin);
+    const o = await ready("SHIPPING");
+    await pickUpParcel(o.id, c.id, admin);
+    expect((await get(o.id)).courierPickedUpAt).not.toBeNull();
+    const { csv, count } = await courierParcelsCsv("SHIPPING");
+    expect(count).toBe(1);
+    expect(csv).toContain(o.number);
+  });
 });
