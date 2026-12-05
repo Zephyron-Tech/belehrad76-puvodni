@@ -217,3 +217,37 @@ describe("Zásilky Zásilkovny v kurýrním pohledu", () => {
     expect(sentMailLog.find((m) => m.to === "info@belehrad76.cz")?.text).toContain("Zásilkovna");
   });
 });
+
+describe("Export zásilek pro kurýry a e-mail FAČR", () => {
+  beforeEach(async () => {
+    await resetDb();
+    jar.clear();
+    sentMailLog.length = 0;
+  });
+
+  it("CSV obsahuje číslo objednávky, PIN a jméno jen u zásilek čekajících v palírně", async () => {
+    const { courierParcelsCsv } = await import("@/lib/exports");
+    const a = await ready("PICKUP");
+    const b = await ready("SHIPPING");
+    const unpaid = await createOrder(checkout({ deliveryMethod: "PICKUP" }), null);
+    const { csv, count } = await courierParcelsCsv();
+    expect(count).toBe(2);
+    expect(csv).toContain(a.number);
+    expect(csv).toContain(b.number);
+    expect(csv).toContain(a.handoverPin!);
+    expect(csv).toContain(`${a.firstName} ${a.lastName}`);
+    expect(csv).not.toContain(unpaid.number);
+  });
+
+  it("e-mail o převzetí na FAČR obsahuje kontakt na Ivana Handloviče", async () => {
+    const { shippedMail } = await import("@/lib/mail/templates");
+    const { getSettings } = await import("@/lib/settings");
+    const o = await prisma.order.findUniqueOrThrow({ where: { id: (await ready("PICKUP")).id }, include: { items: true } });
+    const m = shippedMail(o, await getSettings(), { orderUrl: "http://x" });
+    for (const part of [m.html, m.text]) {
+      expect(part).toContain("7–19");
+      expect(part).toContain("handlovic@post.cz");
+    }
+    expect(m.text).toContain("+420 733 599 663");
+  });
+});

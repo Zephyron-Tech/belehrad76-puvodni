@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { toCsv } from "./csv";
 import { formatDateTime } from "./format";
+import { parcelWhere } from "./orders/courier";
 import { DELIVERY_LABEL, PAYMENT_LABEL, STATUS_LABEL } from "./labels";
 
 const PAID_STATUSES = ["PAID", "SHIPPED", "COMPLETED"] as const;
@@ -100,6 +101,16 @@ export async function eveningCsv() {
       o.items.filter((i) => i.type === "BOX").reduce((s, i) => s + i.quantity, 0),
       o.items.filter((i) => i.type === "BOTTLE").reduce((s, i) => s + i.quantity, 0),
     ]);
+  }
+  return { csv: toCsv(rows), count: orders.length };
+}
+
+/** CSV zásilek připravených pro kurýry (stav odesláno, čekají v palírně): číslo objednávky, PIN, jméno odběratele. */
+export async function courierParcelsCsv() {
+  const orders = await prisma.order.findMany({ where: parcelWhere, orderBy: { number: "asc" } });
+  const rows: (string | number | null)[][] = [["Číslo objednávky", "PIN", "Jméno odběratele", "Způsob doručení"]];
+  for (const o of orders) {
+    rows.push([o.number, o.handoverPin, `${o.firstName} ${o.lastName}`.trim(), DELIVERY_LABEL[o.deliveryMethod] ?? o.deliveryMethod]);
   }
   return { csv: toCsv(rows), count: orders.length };
 }

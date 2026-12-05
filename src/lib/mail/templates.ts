@@ -378,6 +378,14 @@ ${button(opts.adminUrl, "Otevřít v administraci")}`,
   return { subject: title, html, text };
 }
 
+/** Kontakt na osobu, která zajišťuje výdej balíků na FAČR (jen u osobního převzetí). */
+const FACR_CONTACT_TEXT = "Na FAČR je k zastižení denně 7–19 h Ivan Handlovič (zajišťuje výdej balíků): handlovic@post.cz, +420 733 599 663.";
+function facrContactBlock(): string {
+  return `${sectionTitle("Výdej na FAČR")}
+${para("Na FAČR je k zastižení <strong>denně 7–19 h</strong> Ivan Handlovič, který zajišťuje výdej balíků.", { center: true })}
+<tr><td style="padding:0 40px;text-align:center;font-size:15px;line-height:1.6;"><a href="mailto:handlovic@post.cz" style="color:#f1c44d;">handlovic@post.cz</a><br><a href="tel:+420733599663" style="color:#f1c44d;">+420 733 599 663</a></td></tr>`;
+}
+
 /** Blok s PINem pro převzetí (FAČR / vlastní kurýr); prázdný, když objednávka PIN nemá. */
 function pinBlock(order: OrderWithItems, who: "pickup" | "courier"): string {
   if (!order.handoverPin) return "";
@@ -402,10 +410,11 @@ export function shippedMail(order: OrderWithItems, settings: Settings, opts: { o
 ${para("Vaše objednávka je připravena k osobnímu převzetí.", { center: true })}
 ${deliveryBlock(order, settings)}
 ${pinBlock(order, "pickup")}
+${facrContactBlock()}
 ${para("Při převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).", { muted: true })}`,
       `Objednávka ${order.number} čeká na převzetí.`,
     );
-    const text = `PŘIPRAVENO K PŘEVZETÍ\nObjednávka č. ${order.number}\n\nAdresa: ${settings.str("pickup.address")}\n${settings.str("pickup.note")}\n\n${order.handoverPin ? `\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(Sdělte ho obsluze při převzetí, nikomu jinému.)\n` : ""}\nPři převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).\n`;
+    const text = `PŘIPRAVENO K PŘEVZETÍ\nObjednávka č. ${order.number}\n\nAdresa: ${settings.str("pickup.address")}\n${settings.str("pickup.note")}\n\n${order.handoverPin ? `\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(Sdělte ho obsluze při převzetí, nikomu jinému.)\n` : ""}\n${FACR_CONTACT_TEXT}\n\nPři převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).\n`;
     return { subject: title, html, text };
   }
 
@@ -451,10 +460,11 @@ export function courierAssignedMail(order: OrderWithItems, settings: Settings, o
 ${para(lead, { center: true })}
 ${deliveryBlock(order, settings)}
 ${pinBlock(order, pickup ? "pickup" : "courier")}
+${pickup ? facrContactBlock() : ""}
 ${button(opts.orderUrl, "Stav objednávky")}`,
     `Objednávka ${order.number}: zboží bude doručeno během dvou dnů.`,
   );
-  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM DVOU DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n\nStav objednávky: ${opts.orderUrl}\n`;
+  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM DVOU DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n${pickup ? `\n${FACR_CONTACT_TEXT}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }
 
