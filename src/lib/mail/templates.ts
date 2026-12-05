@@ -379,10 +379,10 @@ ${button(opts.adminUrl, "Otevřít v administraci")}`,
 }
 
 /** Kontakt na osobu, která zajišťuje výdej balíků na FAČR (jen u osobního převzetí). */
-const FACR_CONTACT_TEXT = "Na FAČR je k zastižení denně 7–19 h Ivan Handlovič (zajišťuje výdej balíků): handlovic@post.cz, +420 733 599 663.";
+const FACR_CONTACT_TEXT = "Na FAČR je k zastižení v pondělí až pátek 7–19 h Ivan Handlovič (zajišťuje výdej balíků): handlovic@post.cz, +420 733 599 663.";
 function facrContactBlock(): string {
   return `${sectionTitle("Výdej na FAČR")}
-${para("Na FAČR je k zastižení <strong>denně 7–19 h</strong> Ivan Handlovič, který zajišťuje výdej balíků.", { center: true })}
+${para("Na FAČR je k zastižení <strong>pondělí–pátek 7–19 h</strong> Ivan Handlovič, který zajišťuje výdej balíků.", { center: true })}
 <tr><td style="padding:0 40px;text-align:center;font-size:15px;line-height:1.6;"><a href="mailto:handlovic@post.cz" style="color:#f1c44d;">handlovic@post.cz</a><br><a href="tel:+420733599663" style="color:#f1c44d;">+420 733 599 663</a></td></tr>`;
 }
 
