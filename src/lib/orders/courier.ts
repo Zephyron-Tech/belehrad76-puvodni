@@ -121,7 +121,7 @@ export async function setAutoFacr(id: number, ctx: ActionContext) {
 }
 
 /**
- * E-mail zákazníkovi po fyzickém vyzvednutí v palírně: PIN a „doručeno do dvou dnů“ (FAČR / kurýr),
+ * E-mail zákazníkovi po fyzickém vyzvednutí v palírně: PIN a „doručeno do 10 dnů“ (FAČR / kurýr),
  * u Zásilkovny „zásilka je na cestě“. Jednorázové; selhání odeslání nesmí shodit vyzvednutí.
  */
 async function notifyPickedUp(orderId: number) {

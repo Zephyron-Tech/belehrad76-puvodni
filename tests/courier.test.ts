@@ -51,9 +51,9 @@ describe("Kurýři", () => {
     const kur = await ready("SHIPPING");
     expect((await get(facr.id)).courierId).toBe(nat.id);
     // automatické přiřazení je jen předvyplnění: e-mail s PINem odejde až po fyzickém vyzvednutí v palírně
-    expect(sentMailLog.filter((m) => /dvou dnů/.test(m.subject))).toHaveLength(0);
+    expect(sentMailLog.filter((m) => /10 dnů/.test(m.subject))).toHaveLength(0);
     await pickUpParcel(facr.id, nat.id, { source: "courier", actor: "Natálie" });
-    expect(sentMailLog.filter((m) => /dvou dnů/.test(m.subject))).toHaveLength(1);
+    expect(sentMailLog.filter((m) => /10 dnů/.test(m.subject))).toHaveLength(1);
     expect((await get(facr.id)).courierPickedUpAt).not.toBeNull();
     expect((await get(kur.id)).courierId).toBeNull();
   });
@@ -207,7 +207,7 @@ describe("Zásilky Zásilkovny v kurýrním pohledu", () => {
     await pickUpParcel(o.id, kuk.id, admin);
     await expect(pickUpParcel(o.id, kuk.id, admin)).rejects.toThrow();
     await expect(release2(o.id, admin)).rejects.toThrow();
-    expect(sentMailLog.filter((m) => /dvou dnů/.test(m.subject))).toHaveLength(1);
+    expect(sentMailLog.filter((m) => /10 dnů/.test(m.subject))).toHaveLength(1);
   });
 
   it("balík Zásilkovny bez kurýra po 2 dnech spustí varování", async () => {

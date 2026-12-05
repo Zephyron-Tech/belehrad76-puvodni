@@ -115,7 +115,7 @@ export async function sendShippedNotification(orderId: number) {
 }
 
 /**
- * Zákazník dostane e-mail s PINem a lhůtou „do dvou dnů“ až ve chvíli, kdy zásilku (FAČR / vlastní kurýr) převezme kurýr.
+ * Zákazník dostane e-mail s PINem a lhůtou „do 10 dnů“ až ve chvíli, kdy zásilku (FAČR / vlastní kurýr) převezme kurýr.
  * Jednorázové (společně s razítkem shippedMailSentAt), takže přeřazení na jiného kurýra další e-mail nevyvolá.
  */
 export async function sendCourierAssignedNotification(orderId: number) {

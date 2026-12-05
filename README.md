@@ -66,8 +66,8 @@ Nejdůležitější klíče v `Setting` (úplný seznam s popisy: [`src/config/d
 | `shipping.box_czk` | 490 | Kurýr na adresu: objednávka s boxem jednou 490 Kč; kusovky, u kterých by Zásilkovna vyšla dráž |
 | `packeta.*` | ceník od 1. 11. 2026 | Zásilkovna pro kusovky (jen výdejní místo s obsluhou): ceny bez DPH, palivový a mýtný příplatek, ověření věku, hmotnost lahve a obalu (viz níže) |
 | `pickup.enabled`, `pickup.address`, `pickup.note` | | Osobní převzetí na FAČR |
-| `bottle.lead_time` | | Text o dodací lhůtě kusovek (8 dní) |
-| `box.delivery` | | Text o doručení boxu (kurýr, 8 dní) |
+| `bottle.lead_time` | | Text o dodací lhůtě kusovek (10 dní) |
+| `box.delivery` | | Text o doručení boxu (kurýr, 10 dní) |
 | `reservation.gopay_minutes` | 60 | Po kolika minutách se nezaplacená GoPay objednávka převede na převod / QR (nic se automaticky neruší) |
 | `order.max_boxes` / `order.max_bottles` | 10 / 100 | Limit na objednávku |
 | `payment.gopay` | `false` | Platba přes platební bránu GoPay v pokladně – zatím vypnutá (`false` = jen převod / QR) |

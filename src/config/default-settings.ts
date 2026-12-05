@@ -75,12 +75,12 @@ export const DEFAULT_SETTINGS: { key: string; value: string; description: string
   },
   {
     key: "bottle.lead_time",
-    value: "Jednotlivé lahve připravujeme až na objednávku, dodací lhůta je 8 dní.",
+    value: "Jednotlivé lahve připravujeme až na objednávku, dodací lhůta je 10 dní.",
     description: "Text o dodací lhůtě kusovek",
   },
   {
     key: "box.delivery",
-    value: "Box doručujeme kurýrem, dodací lhůta je 8 dní.",
+    value: "Box doručujeme kurýrem, dodací lhůta je 10 dní.",
     description: "Text o doručení boxu (kurýr, dodací lhůta)",
   },
   { key: "order.max_boxes", value: "10", description: "Max. počet boxů v jedné objednávce" },

@@ -449,22 +449,22 @@ ${button(opts.orderUrl, "Stav objednávky")}`,
  */
 export function courierAssignedMail(order: OrderWithItems, settings: Settings, opts: { orderUrl: string }) {
   const pickup = order.deliveryMethod === "PICKUP";
-  const title = `Objednávka ${order.number}: zboží bude doručeno během dvou dnů`;
+  const title = `Objednávka ${order.number}: zboží bude doručeno během 10 dnů`;
   const lead = pickup
-    ? "O vaši objednávku se postaral kurýr. Zboží bude doručeno do místa osobního převzetí během dvou dnů."
-    : "O vaši objednávku se postaral kurýr. Zboží vám bude doručeno během dvou dnů.";
+    ? "O vaši objednávku se postaral kurýr. Zboží bude doručeno do místa osobního převzetí během 10 dnů."
+    : "O vaši objednávku se postaral kurýr. Zboží vám bude doručeno během 10 dnů.";
   const html = layout(
     settings,
     title,
-    `${statusBlock("neutral", "Zboží bude doručeno během dvou dnů", `Objednávka č. ${order.number}`)}
+    `${statusBlock("neutral", "Zboží bude doručeno během 10 dnů", `Objednávka č. ${order.number}`)}
 ${para(lead, { center: true })}
 ${deliveryBlock(order, settings)}
 ${pinBlock(order, pickup ? "pickup" : "courier")}
 ${pickup ? facrContactBlock() : ""}
 ${button(opts.orderUrl, "Stav objednávky")}`,
-    `Objednávka ${order.number}: zboží bude doručeno během dvou dnů.`,
+    `Objednávka ${order.number}: zboží bude doručeno během 10 dnů.`,
   );
-  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM DVOU DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n${pickup ? `\n${FACR_CONTACT_TEXT}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
+  const text = `ZBOŽÍ BUDE DORUČENO BĚHEM 10 DNŮ\nObjednávka č. ${order.number}\n\n${lead}\n\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(${pickup ? "Sdělte ho obsluze při převzetí" : "Sdělte ho kurýrovi při předání"} a prokažte se dokladem totožnosti, 18+. PIN nikomu dalšímu nesdělujte.)\n${pickup ? `\n${FACR_CONTACT_TEXT}\n` : ""}\nStav objednávky: ${opts.orderUrl}\n`;
   return { subject: title, html, text };
 }
 

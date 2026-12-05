@@ -174,7 +174,7 @@ describe("objednávky a sklad", () => {
     await pickUpParcel(order.id, courier.id, admin);
     await pickUpParcel(order.id, courier.id, admin).catch(() => {});
     expect(sentMailLog).toHaveLength(1);
-    expect(sentMailLog[0].subject).toContain("doručeno během dvou dnů");
+    expect(sentMailLog[0].subject).toContain("doručeno během 10 dnů");
     expect(sentMailLog[0].text).toContain("PIN PRO PŘEVZETÍ");
 
     await markCompleted(order.id, admin);
@@ -191,7 +191,7 @@ describe("objednávky a sklad", () => {
     await takeParcel(order.id, courier.id, admin);
     expect(sentMailLog).toHaveLength(0);
     await pickUpParcel(order.id, courier.id, admin);
-    expect(sentMailLog[0].subject).toContain("doručeno během dvou dnů");
+    expect(sentMailLog[0].subject).toContain("doručeno během 10 dnů");
   });
 
   it("zrušení vrátí box na sklad", async () => {
