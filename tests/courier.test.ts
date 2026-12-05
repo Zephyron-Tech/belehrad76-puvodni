@@ -239,6 +239,10 @@ describe("Export zásilek pro kurýry a e-mail FAČR", () => {
     expect(csv).toContain("FAČR");
     expect(csv).toContain("Kurýr");
     expect(csv).not.toContain(unpaid.number);
+    const f = await courierParcelsCsv("PICKUP");
+    expect(f.count).toBe(1);
+    expect(f.csv).toContain(a.number);
+    expect(f.csv).not.toContain(b.number);
   });
 
   it("e-mail o převzetí na FAČR obsahuje kontakt na Ivana Handloviče", async () => {

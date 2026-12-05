@@ -47,8 +47,17 @@ export default async function ExportsPage() {
         <p className="mt-2 text-sm text-muted">
           Všechny zásilky připravené v palírně pro kurýry: číslo objednávky, PIN, jméno odběratele a instituce (Kurýr / Zásilkovna / FAČR).
         </p>
-        <form action="/admin/export/kuryri" method="get" className="mt-4">
-          <button className="bg-gold px-4 py-2 text-sm font-bold text-ink hover:bg-gold-light">Stáhnout CSV</button>
+        <form action="/admin/export/kuryri" method="get" className="mt-4 flex flex-wrap items-end gap-4 text-sm">
+          <label className="block">
+            Instituce
+            <select name="instituce" defaultValue="" className="mt-1 block border border-line bg-ink px-3 py-2">
+              <option value="">Všechny</option>
+              <option value="PICKUP">FAČR</option>
+              <option value="PACKETA">Zásilkovna</option>
+              <option value="SHIPPING">Kurýr</option>
+            </select>
+          </label>
+          <button className="bg-gold px-4 py-2 font-bold text-ink hover:bg-gold-light">Stáhnout CSV</button>
         </form>
       </section>
     </div>

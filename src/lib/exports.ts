@@ -106,8 +106,8 @@ export async function eveningCsv() {
 }
 
 /** CSV zásilek připravených pro kurýry (stav odesláno, čekají v palírně): číslo objednávky, PIN, jméno odběratele. */
-export async function courierParcelsCsv() {
-  const orders = await prisma.order.findMany({ where: parcelWhere, orderBy: { number: "asc" } });
+export async function courierParcelsCsv(only?: "PICKUP" | "PACKETA" | "SHIPPING") {
+  const orders = await prisma.order.findMany({ where: { ...parcelWhere, ...(only ? { deliveryMethod: only } : {}) }, orderBy: { number: "asc" } });
   const rows: (string | number | null)[][] = [["Číslo objednávky", "PIN", "Jméno odběratele", "Instituce"]];
   const institution = { PICKUP: "FAČR", PACKETA: "Zásilkovna", SHIPPING: "Kurýr" } as const;
   for (const o of orders) {
