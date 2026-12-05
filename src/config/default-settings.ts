@@ -70,7 +70,7 @@ export const DEFAULT_SETTINGS: { key: string; value: string; description: string
   },
   {
     key: "pickup.note",
-    value: "V případě nutnosti je možné domluvit převzetí telefonicky. Při převzetí ověřujeme věk 18+.",
+    value: "Při převzetí ověřujeme věk (18+). V případě nutnosti je možné převzetí domluvit telefonicky.",
     description: "Poznámka k osobnímu převzetí",
   },
   {

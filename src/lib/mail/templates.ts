@@ -379,10 +379,10 @@ ${button(opts.adminUrl, "Otevřít v administraci")}`,
 }
 
 /** Kontakt na osobu, která zajišťuje výdej balíků na FAČR (jen u osobního převzetí). */
-const FACR_CONTACT_TEXT = "Na FAČR je k zastižení v pondělí až pátek 7–19 h Ivan Handlovič (zajišťuje výdej balíků): handlovic@post.cz, +420 733 599 663.";
+const FACR_CONTACT_TEXT = "Na FAČRu je k zastižení Ivan Handlovič, který zajišťuje výdej balíků, a to od pondělí do pátku, vždy od 7 do 19 hodin. Spojit se s ním můžete na e-mailu handlovic@post.cz nebo telefonu +420 733 599 663.";
 function facrContactBlock(): string {
-  return `${sectionTitle("Výdej na FAČR")}
-${para("Na FAČR je k zastižení <strong>pondělí–pátek 7–19 h</strong> Ivan Handlovič, který zajišťuje výdej balíků.", { center: true })}
+  return `${sectionTitle("Výdej na FAČRu")}
+${para("Na FAČRu je k zastižení Ivan Handlovič, který zajišťuje výdej balíků, a to <strong>od pondělí do pátku, vždy od 7 do 19 hodin</strong>.", { center: true })}
 <tr><td style="padding:0 40px;text-align:center;font-size:15px;line-height:1.6;"><a href="mailto:handlovic@post.cz" style="color:#f1c44d;">handlovic@post.cz</a><br><a href="tel:+420733599663" style="color:#f1c44d;">+420 733 599 663</a></td></tr>`;
 }
 
@@ -392,7 +392,7 @@ function pinBlock(order: OrderWithItems, who: "pickup" | "courier"): string {
   const pin = order.handoverPin;
   const how =
     who === "pickup"
-      ? "Při převzetí na místě sdělte obsluze číslo objednávky a tento PIN a prokažte se dokladem totožnosti (18+)."
+      ? "Při převzetí sdělte obsluze číslo objednávky a tento PIN a prokažte se dokladem totožnosti (18+)."
       : "Při předání sdělte kurýrovi tento PIN a prokažte se dokladem totožnosti (18+). Kurýr si PIN ověří a zásilku vydá.";
   return `${sectionTitle("PIN pro převzetí")}
 <tr><td style="padding:4px 40px 0;text-align:center;"><p style="margin:0;font-size:34px;letter-spacing:10px;font-weight:bold;color:#f1c44d;">${esc(pin)}</p></td></tr>
@@ -410,11 +410,10 @@ export function shippedMail(order: OrderWithItems, settings: Settings, opts: { o
 ${para("Vaše objednávka je připravena k osobnímu převzetí.", { center: true })}
 ${deliveryBlock(order, settings)}
 ${pinBlock(order, "pickup")}
-${facrContactBlock()}
-${para("Při převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).", { muted: true })}`,
+${facrContactBlock()}`,
       `Objednávka ${order.number} čeká na převzetí.`,
     );
-    const text = `PŘIPRAVENO K PŘEVZETÍ\nObjednávka č. ${order.number}\n\nAdresa: ${settings.str("pickup.address")}\n${settings.str("pickup.note")}\n\n${order.handoverPin ? `\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(Sdělte ho obsluze při převzetí, nikomu jinému.)\n` : ""}\n${FACR_CONTACT_TEXT}\n\nPři převzetí prosím uveďte číslo objednávky a prokažte se dokladem totožnosti (18+).\n`;
+    const text = `PŘIPRAVENO K PŘEVZETÍ\nObjednávka č. ${order.number}\n\nAdresa: ${settings.str("pickup.address")}\n${settings.str("pickup.note")}\n\n${order.handoverPin ? `\nPIN PRO PŘEVZETÍ: ${order.handoverPin}\n(Sdělte ho obsluze při převzetí, nikomu jinému.)\n` : ""}\n${FACR_CONTACT_TEXT}\n`;
     return { subject: title, html, text };
   }
 
@@ -451,8 +450,8 @@ export function courierAssignedMail(order: OrderWithItems, settings: Settings, o
   const pickup = order.deliveryMethod === "PICKUP";
   const title = `Objednávka ${order.number}: zboží bude doručeno během 10 dnů`;
   const lead = pickup
-    ? "O vaši objednávku se postaral kurýr. Zboží bude doručeno do místa osobního převzetí během 10 dnů."
-    : "O vaši objednávku se postaral kurýr. Zboží vám bude doručeno během 10 dnů.";
+    ? "O vaši objednávku se postaral kurýr. Do místa osobního převzetí ji doručí během 10 dnů."
+    : "O vaši objednávku se postaral kurýr. Zboží vám doručí během 10 dnů.";
   const html = layout(
     settings,
     title,

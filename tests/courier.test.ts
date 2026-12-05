@@ -251,8 +251,9 @@ describe("Export zásilek pro kurýry a e-mail FAČR", () => {
     const o = await prisma.order.findUniqueOrThrow({ where: { id: (await ready("PICKUP")).id }, include: { items: true } });
     const m = shippedMail(o, await getSettings(), { orderUrl: "http://x" });
     for (const part of [m.html, m.text]) {
-      expect(part).toContain("7–19");
-      expect(part).toMatch(/pondělí/);
+      expect(part).toContain("Na FAČRu je k zastižení Ivan Handlovič");
+      expect(part).toContain("od pondělí do pátku");
+      expect(part).toContain("od 7 do 19 hodin");
       expect(part).toContain("handlovic@post.cz");
     }
     expect(m.text).toContain("+420 733 599 663");
