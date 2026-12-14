@@ -85,7 +85,9 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: {
       Accept: "application/json",
-      "Content-Type": "application/json",
+      // GoPay u GET (stav platby) s Content-Type application/json vrací HTTP 500
+      // „Cannot consume content type“; dokumentace pro GET uvádí x-www-form-urlencoded.
+      "Content-Type": init.body ? "application/json" : "application/x-www-form-urlencoded",
       Authorization: `Bearer ${token}`,
       ...(init.headers ?? {}),
     },
