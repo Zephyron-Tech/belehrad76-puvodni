@@ -137,7 +137,13 @@ export async function markShipped(
     }
     if (order.status !== "PAID") throw new TransitionError("Odeslat lze jen zaplacenou objednávku.");
     if (order.deliveryMethod === "SHIPPING" && !carrier) throw new TransitionError("Vyplňte dopravce.");
-    if (order.deliveryMethod === "PACKETA") carrier ??= "Zásilkovna";
+    if (order.deliveryMethod === "PACKETA") {
+      // Bez založené zásilky by objednávka vypadala jako odeslaná, ale v Zásilkovně by nebyl štítek
+      if (order.packetaBarcodes.length === 0) {
+        throw new TransitionError("U objednávky není založená zásilka v Zásilkovně (chybí štítek). Založte ji na stránce Expedice.");
+      }
+      carrier ??= "Zásilkovna";
+    }
 
     // Zásilka na FAČR / Zásilkovnu jde automaticky kurýrovi s „autoFacr“ (Natálie), pokud takový je
     const facrCourier =
